@@ -147,6 +147,25 @@ Codex agent utility:
 - Prefer official docs/vendor pages for implementation details; use encyclopedia links mostly for conceptual grounding.
 - Validate link freshness before citing in generated documentation.
 
+### `knowledge/BuildingModQuaArchMatthias/`
+Primary value:
+- Matthias Troyer's lecture series Building the Modern Quantum Architecture (Microsoft Quantum, 2025-2026) and the Hoefler and Troyer architecture paper that Part 10 cites (arXiv:2609.19639): the source of the evaluator's utility-scale framework. Notes on each part and on the paper are in `knowledge/BuildingModQuaArchMatthias/README.md`; the folder's screenshots are slides from the early lectures.
+
+Key insights:
+- Utility scale is an economic test: the value of the problem solved against the cost of the computation, which is runtime times an amortized hourly rate, so clock speed and modularity matter as much as qubit count.
+- Advantage needs small data, a super-polynomial speedup and a crossover reached in a practical time; simulation in chemistry and materials is the leading case.
+- The architecture is familiar: a cloud accelerator behind a classical frontend, a portable quantum ISA that hides the qubit type and the error-correcting code, and performance from libraries, auto-tuning and parallelism.
+- Resource estimation yields a space-time trade-off, not a single machine size.
+- At scale the bottleneck is the volume of control and readout, handled by specialized hardware next to the qubits, as in a network PHY.
+- Utility needs many logical qubits with very low error rates, which requires correcting errors during the computation; what a logical qubit can do matters as well as how many there are.
+- Responsible use: migrate to post-quantum cryptography now, screen applications, and know the customer for dual-use work.
+
+Codex agent utility:
+- Cite the specific part when explaining why a problem passes or fails a utility-scale filter.
+- Report resource estimates as a frontier with their conditions, and do not compare the repository's per-run error budget with the per-operation logical error targets of Part 9.
+- Treat the dollar figures in Part 6 and in the paper as illustrative or strawman numbers, never as prices or repository results.
+- The parts are listed in `website/data/troyerAssessment.json`. A new part goes into `PUBLISHED_LECTURES` in `agents/tests/test_evaluator_smoke.py` first, then into the data and the README table, which that test holds together.
+
 ### `knowledge/Knowledge1.md` (previous state)
 Primary value:
 - No substantive content previously (single word placeholder).
@@ -169,6 +188,7 @@ Validated as accurately captured:
 - Circuit-level execution concepts from `MitXQFundW4.md`: practical mapping from abstract algorithm to device-constrained circuits and measured outputs.
 - Validation and tooling concepts from `MitXQFundW4.md`: QCVV importance, benchmarking tradeoffs, and role of simulation at multiple abstraction layers.
 - Paper-backed grounding from `knowledge/Papers/*.pdf`: foundational criteria (DiVincenzo), software IR standards (OpenQASM), NISQ strategy, modality-specific engineering, and variational chemistry demonstrations across platforms.
+- Utility-scale framing from `knowledge/BuildingModQuaArchMatthias/README.md`: the economic definition of utility, the crossover and small-data conditions, the accelerator architecture, control and readout as the scaling bottleneck, and logical-qubit targets.
 
 Unclear or missing details:
 - `knowledge/MitXQFundW1` and `knowledge/MitXQFundW2.md` are transcript-style course notes and do not provide direct repository runbooks, API contracts, or validated command sequences.
@@ -179,6 +199,7 @@ Unclear or missing details:
 - Several PDF extracts were generated from first pages and OCR-like text extraction; equations/figures and later-section nuances may be partially missing without full manual paper review.
 - `knowledge/Papers/Here__there_and_everywhere_-_The_Economist.pdf` is journalistic and business-oriented, not a peer-reviewed technical source.
 - `knowledge/Links.txt` is a raw, uncurated list without annotations, quality ranking, or verification timestamps; some links may be stale or superseded.
+- The notes on the Troyer series come from the written companion to each lecture and the v1 PDF of arXiv:2609.19639, not from the videos, so detail shown only on slides (for example, the qubit model behind the space-time example in Part 3) is missing.
 
 ## Quick Agent Takeaways (GPT-5.3-Codex)
 - Treat these files as conceptual and planning references, not as source-of-truth API specs.
@@ -189,3 +210,4 @@ Unclear or missing details:
 - For deployment guidance, default to hybrid architecture language: `QPU + classical orchestration + control stack + cloud/HPC integration`.
 - For experiment reporting, include execution-context metadata: hardware backend, transpilation/mapping assumptions, shot count, and error/validation method.
 - For literature-backed decisions, cite at least one technical paper from `knowledge/Papers` plus one project-local implementation artifact (README, code, benchmark script).
+- For utility-scale arguments, use the Troyer series notes in `knowledge/BuildingModQuaArchMatthias/README.md`: state cost as runtime times an hourly rate, and name the crossover, data-loading and logical-error conditions.

@@ -59,6 +59,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable, Iterator, Mapping, Sequence
 
+import qdk
 from qdk import qsharp
 
 CITATION = 'Gu, Kemeny, Yelin, Lukin, arXiv:2610.22367v1, Methods, "Validation and statistical guarantees", Eq. 20'
@@ -312,6 +313,7 @@ def verify_reversible(
 
     qsharp.init(project_root=str(project_root))
     qsharp.eval(harness_source(operation, registers))
+    harness = getattr(qdk.code, _NAMESPACE)
 
     domain_size = 1 << sum(registers.inputs.values())
     exhaustive = domain_size <= k
@@ -321,11 +323,11 @@ def verify_reversible(
         expected = _expected(registers, inputs, reference)
         before = registers.bits({**{name: 0 for name, _ in registers.layout}, **inputs})
         try:
-            _run(f"{_NAMESPACE}.Check({_qs_bools(before)}, {_qs_bools(registers.bits(expected))})")
+            _run(harness.Check, before, registers.bits(expected))
         except qsharp.QSharpError as error:
             failed += 1
             if len(failures) < max_failures:
-                failures.append(Failure(dict(inputs), expected, _observe(registers, before), _summary(error)))
+                failures.append(Failure(dict(inputs), expected, _observe(harness, registers, before), _summary(error)))
 
     result = Verification(
         operation=operation,
@@ -373,21 +375,22 @@ def _expected(registers: Registers, inputs: Mapping[str, int], reference) -> dic
     return expected
 
 
-def _observe(registers: Registers, before: list[bool]) -> dict[str, int] | None:
+def _observe(harness, registers: Registers, before: list[bool]) -> dict[str, int] | None:
     try:
-        bits = _run(f"{_NAMESPACE}.Observe({_qs_bools(before)})")
+        bits = _run(harness.Observe, before)
     except qsharp.QSharpError:
         return None
     return registers.values(bits)
 
 
-def _run(expression: str):
+def _run(operation, *arguments):
     # One shot, its own simulator. save_events keeps the operation's messages off stdout.
-    return qsharp.run(expression, shots=1, save_events=True)[0]["result"]
-
-
-def _qs_bools(bits: Sequence[bool]) -> str:
-    return "[" + ", ".join("true" if bit else "false" for bit in bits) + "]"
+    # The harness is called as a Python callable with its arguments. Run as an expression
+    # string instead, each input compiled a new entry expression into the interpreter and
+    # each run took longer than the last: with qdk 1.31.0 on one machine, 0.43 ms an input
+    # at first and 7.7 ms after 6,000, so the 131,072 inputs of a 17-qubit domain would have
+    # taken hours. Called this way it was 0.07 ms an input throughout.
+    return qsharp.run(operation, 1, *arguments, save_events=True)[0]["result"]
 
 
 def _summary(error: Exception) -> str:

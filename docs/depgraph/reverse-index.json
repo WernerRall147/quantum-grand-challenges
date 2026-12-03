@@ -17,6 +17,7 @@
     "agents/orchestrator/evaluate.py",
     "agents/tests/test_corpus_decidability.py",
     "agents/tests/test_paper_classifier.py",
+    "tooling/decision_model.py",
     "tooling/eval_paper_classifier.py",
     "tooling/measure_corpus_decidability.py"
   ],
@@ -110,6 +111,7 @@
     ".github/workflows/deploy-evaluator-api.yml"
   ],
   "knowledge/ingest/arxiv_ingester.py": [
+    "tooling/eval_paper_classifier.py",
     "tooling/sota_watch.py",
     "tooling/test_sota_watch.py"
   ],
@@ -412,6 +414,10 @@
   "tooling/ci_validate_schema.py": [
     ".github/workflows/ci-cd.yml"
   ],
+  "tooling/decision_model.py": [
+    "tooling/eval_paper_classifier.py",
+    "tooling/test_decision_model.py"
+  ],
   "tooling/depgraph/build_graph.py": [
     ".github/workflows/depgraph-drift.yml"
   ],
@@ -448,6 +454,9 @@
     "tooling/test_logical_counts.py",
     "tooling/test_qaoa_kernels.py",
     "tooling/test_shor_kernel.py"
+  ],
+  "tooling/eval_paper_classifier.py": [
+    "tooling/test_decision_model.py"
   ],
   "tooling/evidence_hashes.py": [
     "tooling/generate_calibration_ensemble.py",

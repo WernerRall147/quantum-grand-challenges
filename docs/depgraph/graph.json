@@ -1,14 +1,14 @@
 {
   "repo_relative_root": ".",
   "counts": {
-    "tracked": 1353,
-    "code_files": 333,
-    "python": 261,
+    "tracked": 1356,
+    "code_files": 335,
+    "python": 263,
     "qsharp": 56,
     "ts": 16,
-    "edges": 287,
-    "roots": 317,
-    "reachable": 358
+    "edges": 292,
+    "roots": 318,
+    "reachable": 360
   },
   "nodes": [
     ".github/hooks/scripts/agent_gates.py",
@@ -230,6 +230,7 @@
     "tooling/ci_validate_schema.py",
     "tooling/collect_and_compare.py",
     "tooling/create_hardware_kernels.py",
+    "tooling/decision_model.py",
     "tooling/depgraph/build_graph.py",
     "tooling/discover_problems.py",
     "tooling/estimator/generate_summary.py",
@@ -281,6 +282,7 @@
     "tooling/test_architecture_claims.py",
     "tooling/test_check_codegen_live.py",
     "tooling/test_citation_claims.py",
+    "tooling/test_decision_model.py",
     "tooling/test_doc_claims.py",
     "tooling/test_estimate_provenance.py",
     "tooling/test_exciton_walk.py",
@@ -1175,8 +1177,20 @@
       "tooling/azure/cli_runner.py"
     ],
     [
+      "tooling/decision_model.py",
+      "agents/classifier/paper_classifier.py"
+    ],
+    [
       "tooling/eval_paper_classifier.py",
       "agents/classifier/paper_classifier.py"
+    ],
+    [
+      "tooling/eval_paper_classifier.py",
+      "knowledge/ingest/arxiv_ingester.py"
+    ],
+    [
+      "tooling/eval_paper_classifier.py",
+      "tooling/decision_model.py"
     ],
     [
       "tooling/fetch_azure_job.py",
@@ -1265,6 +1279,14 @@
     [
       "tooling/submit_one_kernel.py",
       "tooling/discover_problems.py"
+    ],
+    [
+      "tooling/test_decision_model.py",
+      "tooling/decision_model.py"
+    ],
+    [
+      "tooling/test_decision_model.py",
+      "tooling/eval_paper_classifier.py"
     ],
     [
       "tooling/test_estimate_provenance.py",

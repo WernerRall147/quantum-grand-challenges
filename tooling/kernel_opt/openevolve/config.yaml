@@ -1,0 +1,82 @@
+# OpenEvolve 0.4.1 settings for the controlled-increment pilot. Read README.md before running:
+# a run spends AI credits, needs the budget owner's approval, and must start outside this
+# repository. tooling/test_kernel_opt_openevolve.py holds the limits below in place.
+
+max_iterations: 50
+checkpoint_interval: 10
+log_level: "INFO"
+random_seed: 42
+language: "qsharp"
+file_suffix: ".qs"
+diff_based_evolution: true
+# Edits outside the EVOLVE-BLOCK markers of initial_program.qs are reverted.
+enforce_evolve_blocks: true
+max_code_length: 10000
+
+llm:
+  provider: "copilot_cli"
+  # No retries anywhere, so a run makes at most one model call per iteration and spends at most
+  # max_iterations x max_ai_credits: 50 x 50 = 2,500 AI credits.
+  retries: 0
+  models:
+    - name: "auto"
+      weight: 1.0
+      timeout: 300
+      retries: 0
+      max_ai_credits: 50
+      # Tools stay unapproved: the model generates text and reads nothing.
+      allow_all_tools: false
+
+prompt:
+  system_message: |
+    You are improving a Q# operation for a benchmark whose evaluator checks it exactly and counts
+    its logical cost.
+
+    Write `operation ControlledIncrement(coin : Qubit, position : Qubit[]) : Unit`. It adds the
+    coin to the position register modulo 2^n, where n is Length(position): position becomes
+    (position + coin) mod 2^n. The register is big-endian: position[0] is the most significant
+    bit. The coin must be left unchanged, and every qubit the operation allocates must be back
+    in |0> when it is released.
+
+    What the evaluator enforces:
+    - Gates: X and SWAP, with any number of controls, and nothing else. X, CNOT, CCNOT, SWAP,
+      Controlled X and Controlled SWAP are allowed. H, Z, S, T, rotations, measurements and
+      resets are not.
+    - Sources: nothing from Std.ResourceEstimation, Std.Diagnostics or Std.Random. Any source
+      that contains ResourceEstimation, CheckZero, CheckAllZero or Random, comments included,
+      is rejected.
+    - Correctness: every input at n = 2 to 10, and inputs drawn at n = 16.
+
+    The cost to minimise is T x Q at n = 16. T counts Toffoli gates once qdk 1.31.0 has
+    decomposed every gate with more than two controls into Toffolis, and Q is the largest number
+    of qubits allocated at once, the 17 input qubits included.
+
+    Change only the code between EVOLVE-BLOCK-START and EVOLVE-BLOCK-END.
+  include_artifacts: true
+  max_artifact_bytes: 4096
+
+database:
+  population_size: 100
+  archive_size: 20
+  num_islands: 2
+  migration_interval: 20
+  # MAP-Elites over the two numbers the score multiplies.
+  feature_dimensions: ["toffoli", "qubits"]
+  feature_bins: 8
+
+evaluator:
+  # Each width's check stops a candidate that never halts after 120 s (evaluator.py), and the
+  # first width to reject a candidate ends its evaluation.
+  timeout: 600
+  max_retries: 0
+  cascade_evaluation: false
+  parallel_evaluations: 1
+  use_llm_feedback: false
+
+# Every proposed program and prompt, kept in OpenEvolve's output folder for the pilot report.
+evolution_trace:
+  enabled: true
+  format: "jsonl"
+  include_code: true
+  include_prompts: true
+  include_failures: true

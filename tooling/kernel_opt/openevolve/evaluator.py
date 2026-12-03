@@ -1,0 +1,117 @@
+"""OpenEvolve's evaluator for the controlled-increment task: the loop's check, and nothing more.
+
+OpenEvolve 0.4.1 calls `evaluate(program_path)` with the Q# file a model proposed. This copies it
+into a Q# project of its own and runs `tooling.kernel_opt.evaluate.evaluate`, the loop check, at
+every width of the task, smallest first, stopping at the first width that rejects it. The metrics
+are what OpenEvolve ranks and maps candidates by, and the feedback artifact is all the model is
+told: whether the candidate was accepted, why not when it was not, and its counts. Neither carries
+the reference, the evaluator's code or anything from a held-out check, which this module never
+runs: a loop pass ranks a candidate and is never recorded (tooling/kernel_opt/record.py).
+
+combined_score, the fitness OpenEvolve maximises, is the T x Q of this repository's kernel at the
+scoring width, as certified in docs/estimates/certified-kernels.json, divided by the candidate's:
+1.0 for the starting program, above 1 for a cheaper accepted candidate, 0.0 for a rejected one.
+toffoli and qubits are the MAP-Elites feature dimensions, which OpenEvolve requires in every
+result, so a rejected candidate carries them as 0.0.
+
+OpenEvolve must run outside this repository. Its Copilot CLI backend runs in OpenEvolve's working
+directory, and nothing reachable from there may hold the reference, the evaluator or the attempts
+log, so `evaluate` refuses to run inside the repository.
+"""
+
+from __future__ import annotations
+
+import json
+import shutil
+import sys
+import tempfile
+from functools import lru_cache
+from pathlib import Path
+
+REPO_ROOT = Path(__file__).resolve().parents[3]
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
+
+from tooling.kernel_opt import evaluate as kernel_evaluate  # noqa: E402
+from tooling.kernel_opt import record  # noqa: E402
+from tooling.kernel_opt.task import Task  # noqa: E402
+
+TASK = Task.load("controlled_increment")
+# Seconds a check at one width may take. The slowest, 1,000 inputs at n = 16, takes seconds;
+# config.yaml gives OpenEvolve's own timeout room for a candidate that never halts at one width.
+CHECK_TIMEOUT = 120.0
+FEEDBACK_LIMIT = 2000
+
+
+class InsideRepository(RuntimeError):
+    """OpenEvolve was started inside this repository."""
+
+
+def evaluate(program_path: str):
+    """OpenEvolve's entry point: the metrics and the feedback, as an EvaluationResult."""
+    from openevolve.evaluation_result import EvaluationResult
+
+    metrics, artifacts = score(program_path)
+    return EvaluationResult(metrics=metrics, artifacts=artifacts)
+
+
+def score(program_path: str | Path) -> tuple[dict[str, float], dict[str, str]]:
+    """The metrics and the feedback for one proposed program."""
+    refuse_inside_repository()
+    starting = starting_tq()
+    with tempfile.TemporaryDirectory(prefix="kernel-opt-candidate-") as scratch:
+        project = Path(scratch)
+        (project / "src").mkdir()
+        (project / "qsharp.json").write_text("{}\n", encoding="utf-8")
+        shutil.copyfile(program_path, project / "src" / "Main.qs")
+        for width in TASK.widths:
+            result = kernel_evaluate.evaluate(project, TASK.spec(TASK.candidate_operation, width), timeout=CHECK_TIMEOUT)
+            if not result.accepted:
+                metrics = {"combined_score": 0.0, "toffoli": 0.0, "qubits": 0.0, "tq": 0.0, "accepted": 0.0}
+                return metrics, {"feedback": f"Rejected at n = {width}: {result.reason}"[:FEEDBACK_LIMIT]}
+    checked = TASK.checked_widths
+    metrics = {"combined_score": starting / result.tq if result.tq else 0.0, "toffoli": float(result.toffoli),
+               "qubits": float(result.qubits), "tq": float(result.tq), "accepted": 1.0}
+    feedback = (f"Accepted by the loop check: right on every input at n = {checked[0]} to {checked[-1]}, and on "
+                f"{result.verification['k']} inputs drawn at n = {TASK.target_width}. At n = {TASK.target_width}: "
+                f"T = {result.toffoli} Toffoli gates, Q = {result.qubits} qubits, T x Q = {result.tq}. The starting "
+                f"program has T x Q = {starting}.")
+    return metrics, {"feedback": feedback}
+
+
+def refuse_inside_repository() -> None:
+    here = Path.cwd().resolve()
+    if here == REPO_ROOT or REPO_ROOT in here.parents:
+        raise InsideRepository(
+            f"OpenEvolve is running in {here}, inside the repository. Start it from an empty folder outside "
+            f"{REPO_ROOT}: the Copilot CLI it calls runs in OpenEvolve's working directory, and must have no "
+            f"way to read the reference, the evaluator or the attempts log. See "
+            f"tooling/kernel_opt/openevolve/README.md.")
+
+
+@lru_cache(maxsize=1)
+def starting_tq() -> int:
+    """T x Q of this repository's kernel at the scoring width, from the certified record."""
+    return min(_recorded_tq("repository-baseline"))
+
+
+def target_score() -> float:
+    """The combined_score at which a candidate's T x Q equals the cheapest published baseline's.
+    OpenEvolve's --target-score stops a run when a candidate reaches it."""
+    return starting_tq() / min(_recorded_tq("published-baseline"))
+
+
+def _recorded_tq(role: str) -> list[int]:
+    recorded = json.loads(record.RESULTS.read_text(encoding="utf-8"))
+    found = [result["tq"] for task in recorded["tasks"] if task["id"] == TASK.id
+             for entry in task["entries"] if entry["role"] == role
+             for result in entry["results"] if result["width"] == TASK.target_width]
+    if not found:
+        raise LookupError(f"{record.RESULTS} certifies no {role} for {TASK.id} at n = {TASK.target_width}")
+    return found
+
+
+if __name__ == "__main__":
+    if sys.argv[1:] != ["--target-score"]:
+        sys.exit("usage: python evaluator.py --target-score")
+    print(repr(target_score()))

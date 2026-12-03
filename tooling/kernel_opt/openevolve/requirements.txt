@@ -1,0 +1,3 @@
+# The OpenEvolve pilot run of tooling/kernel_opt/openevolve. Installed only for that run: CI and the
+# evaluator API image never install it. See README.md before running anything.
+openevolve==0.4.1

@@ -12,17 +12,21 @@ the files it names and to what a re-run gives.
     python -m tooling.kernel_opt.record certify --task controlled_increment --baseline clean-ancilla-ladder
     python -m tooling.kernel_opt.record certify --task controlled_increment --candidate DIR --id ID --label TEXT
     python -m tooling.kernel_opt.record render
-    python -m tooling.kernel_opt.record log-grows --base origin/main
+    python -m tooling.kernel_opt.record log-grows --base origin/main [--evaluator-change]
 
 `certify` runs `evaluate.certify` at every width of the task. A sampled check is one attempt per
 candidate, and a failed or interrupted attempt bars those sources for good, so certify only what
-has already passed the loop. An entry is recorded only if every width passed, and replaces an
-entry with the same id. `render` copies the task's description, labels and attributions from
-task.json into the record and regenerates the Markdown; it never changes a count or a
+has already passed the loop. An entry is recorded only if every width passed and nothing is wrong
+with it, and replaces an entry with the same id; problems confined to other entries are listed, not
+fatal, because a change to the harness can change every candidate hash at once and the entries are
+then certified again one at a time. `render` copies the task's description, labels and attributions
+from task.json into the record and regenerates the Markdown; it never changes a count or a
 certification. `log-grows` fails if the attempts log lost or changed a line since the given
 commit, or if an attempt added since was made by an evaluator or harness other than the ones at
-that commit: a change to the evaluator merges before anything is certified with it. CI runs it
-against the branch a pull request merges into.
+that commit, so that no change certifies with an evaluator it changes itself. A change that has to,
+because it changes a recorded count or candidate hash, passes with `--evaluator-change`, which CI
+adds once a maintainer has reviewed the change and labelled the pull request evaluator-change; the
+log must still only grow. CI runs it against the branch a pull request merges into.
 """
 
 from __future__ import annotations
@@ -58,6 +62,9 @@ ATTEMPTS = ESTIMATES / "certified-kernels-attempts.jsonl"
 # points, so moving the log cannot make it look new.
 LOG_PATH = "docs/estimates/certified-kernels-attempts.jsonl"
 EVALUATOR_PATH, HARNESS_PATH = "tooling/kernel_opt/evaluate.py", "tooling/verify_reversible.py"
+# The pull-request label with which a maintainer lets a reviewed change to the evaluator or harness
+# certify with it; CI reads it and passes `log-grows --evaluator-change`.
+EVALUATOR_CHANGE_LABEL = "evaluator-change"
 # What a held-out attempt logs about the files that ran it, and the record copies.
 PROVENANCE = ("reference_sha256", "evaluator_sha256", "harness_sha256")
 
@@ -234,13 +241,29 @@ def task_of(task_record_: Mapping[str, Any]) -> Task:
 
 
 def write(record: Mapping[str, Any], *, results: Path = RESULTS, markdown: Path = MARKDOWN,
-          attempts: list[dict[str, Any]] | None = None) -> None:
-    """Write the record and its Markdown, after the checks that need no simulator pass."""
-    found = check(record, read_attempts() if attempts is None else attempts)
-    if found:
+          attempts: list[dict[str, Any]] | None = None, certifying: tuple[str, str] | None = None) -> list[str]:
+    """Write the record and its Markdown, after the checks that need no simulator pass. When
+    `certifying` names the task and entry just certified, problems confined to other entries do not
+    stop the write: they are returned, for those entries to be certified again too. Anything wrong
+    with that entry or with the record as a whole still does."""
+    attempts = read_attempts() if attempts is None else attempts
+    found = check(record, attempts)
+    others: set[str] = set()
+    if certifying and found and not found[0].startswith("schema:"):
+        for task_record_ in record["tasks"]:
+            try:
+                task = task_of(task_record_)
+            except (OSError, KeyError, ValueError):
+                continue  # check() reports it, and it stops the write
+            for entry in task_record_["entries"]:
+                if (task.id, entry["id"]) != tuple(certifying):
+                    others.update(f"{task.id}/{entry['id']}: {problem}"
+                                  for problem in _entry_problems(task, entry, attempts))
+    if [problem for problem in found if problem not in others]:
         raise ValueError("the record fails its checks, so nothing was written:\n" + "\n".join(found))
     results.write_text(json.dumps(record, indent=2, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n")
     markdown.write_text(render_markdown(record), encoding="utf-8", newline="\n")
+    return [problem for problem in found if problem in others]
 
 
 # --- Checking ---
@@ -401,14 +424,14 @@ def _records_for(attempts: list[Any], task_id: str, candidate: str) -> list[Mapp
             if isinstance(record, dict) and (record.get("task"), record.get("candidate")) == (task_id, candidate)]
 
 
-def log_problems(base: str, current: str, provenance: Mapping[str, str | None] | None = None) -> list[str]:
+def _log_lines(text: str) -> list[str]:
+    return [line for line in text.splitlines() if line.strip()]
+
+
+def log_problems(base: str, current: str) -> list[str]:
     """What is wrong with the attempts log `current`, given `base`, the log on the branch it merges
-    into. The log only grows: a removed or rewritten attempt could free a barred candidate. With
-    `provenance`, the SHA-256 of the base's evaluator and harness, every attempt appended must have
-    been made by them, so that no change certifies with an evaluator it changes itself. None, for a
-    file the base lacks where it is looked for, refuses every appended attempt."""
-    before = [line for line in base.splitlines() if line.strip()]
-    after = [line for line in current.splitlines() if line.strip()]
+    into. The log only grows: a removed or rewritten attempt could free a barred candidate."""
+    before, after = _log_lines(base), _log_lines(current)
     for number, (old, new) in enumerate(zip(before, after), 1):
         if old != new:
             return [f"line {number} of the attempts log was rewritten: the log only grows"]
@@ -418,22 +441,34 @@ def log_problems(base: str, current: str, provenance: Mapping[str, str | None] |
     found = []
     for number, line in enumerate(after[len(before):], len(before) + 1):
         try:
-            appended = json.loads(line)
-            if not isinstance(appended, dict):
+            if not isinstance(json.loads(line), dict):
                 raise ValueError("not an object")
         except ValueError as error:
             found.append(f"line {number} of the attempts log is not a JSON object: {error}")
+    return found
+
+
+def unmerged_attempts(base: str, current: str, provenance: Mapping[str, str | None]) -> list[str]:
+    """Every attempt that `current` appends to `base` and that the evaluator and harness whose SHA-256
+    `provenance` holds, those of the branch the change merges into, did not make; so that no change
+    certifies with an evaluator it changes itself. None, for a file that branch lacks where it is
+    looked for, matches no attempt."""
+    before, after = _log_lines(base), _log_lines(current)
+    found = []
+    for number, line in enumerate(after[len(before):], len(before) + 1):
+        try:
+            appended = json.loads(line)
+        except ValueError:
+            continue  # log_problems reports it
+        if not isinstance(appended, dict) or appended.get("event") != "attempt":
             continue
-        if provenance and appended.get("event") == "attempt":
-            for key, expected in provenance.items():
-                if expected is None:
-                    found.append(f"line {number} of the attempts log cannot be traced: the base branch has no "
-                                 f"{key.removesuffix('_sha256')} to compare it with, so merge a move before "
-                                 f"certifying with what moved")
-                elif appended.get(key) != expected:
-                    found.append(f"line {number} of the attempts log was not made by the base branch's "
-                                 f"{key.removesuffix('_sha256')}: merge a change to the evaluator before "
-                                 f"certifying with it")
+        for key, expected in provenance.items():
+            name = key.removesuffix("_sha256")
+            if expected is None:
+                found.append(f"line {number} of the attempts log cannot be traced: the base branch has no {name} "
+                             f"to compare it with")
+            elif appended.get(key) != expected:
+                found.append(f"line {number} of the attempts log was not made by the base branch's {name}")
     return found
 
 
@@ -515,7 +550,8 @@ def render_markdown(record: Mapping[str, Any]) -> str:
         "allocated back in |0>. A *sampled* check states its guarantee: with confidence 1 - delta, the failure",
         "probability under the uniform test distribution is at most epsilon. Every held-out attempt, passed or",
         "failed, is in [`certified-kernels-attempts.jsonl`](certified-kernels-attempts.jsonl), which only grows,",
-        "and CI requires each attempt a change adds to have been made by the evaluator already merged. A",
+        "and CI requires each attempt a change adds to have been made by the evaluator already merged, unless",
+        f"a maintainer has reviewed a change to the evaluator and labelled it `{EVALUATOR_CHANGE_LABEL}`. A",
         "candidate gets one attempt, except that an exhaustive check that passed, which draws nothing, may be",
         "repeated, as when a kernel is certified again under a new evaluator.",
     ]
@@ -610,10 +646,13 @@ def main(argv: list[str] | None = None) -> int:
     recheck_.add_argument("--exhaustive", action="store_true", help="test every input at the scoring width too")
     grows = commands.add_parser("log-grows", help="check that the attempts log only grew since a git ref")
     grows.add_argument("--base", required=True, help="the commit the change merges into, such as origin/main")
+    grows.add_argument("--evaluator-change", action="store_true",
+                       help=f"a maintainer has reviewed this change to the evaluator or harness and labelled it "
+                            f"{EVALUATOR_CHANGE_LABEL}: list the attempts it made instead of refusing them")
     arguments = parser.parse_args(argv)
 
     if arguments.command == "log-grows":
-        return _log_grows(arguments.base)
+        return _log_grows(arguments.base, evaluator_change=arguments.evaluator_change)
     record = load()
     if arguments.command == "render":
         write(refreshed(record))
@@ -637,16 +676,19 @@ def main(argv: list[str] | None = None) -> int:
                          f"the record names sources in this repository")
         entry = certify_entry(task, arguments.id, "candidate", arguments.label, arguments.candidate,
                               task.candidate_operation, timeout=arguments.timeout)
-    write(with_entry(record, task, entry))
+    later = write(with_entry(record, task, entry), certifying=(task.id, entry["id"]))
     print(f"recorded {entry['id']} in {relative(RESULTS)} and {relative(MARKDOWN)}")
+    if later:
+        print("Other entries fail their checks until they are certified again too:\n" + "\n".join(later))
     return 0
 
 
-def _log_grows(base: str) -> int:
+def _log_grows(base: str, evaluator_change: bool = False) -> int:
     """Compare the attempts log with its version at the commit `base`, and every attempt appended
     since with the evaluator and harness there. A missing commit is an error, not an empty log, so a
-    mistyped ref cannot pass. A base without a log yet is the one exemption: the change that starts
-    the log is reviewed together with the evaluator that made its first attempts."""
+    mistyped ref cannot pass. A base without a log yet is exempt from the second check: the change
+    that starts the log is reviewed together with the evaluator that made its first attempts. So is a
+    change a maintainer has reviewed and labelled, with `evaluator_change`; the log must still grow."""
     def git(*arguments: str) -> subprocess.CompletedProcess:
         return subprocess.run(["git", *arguments], cwd=REPO_ROOT, capture_output=True, text=True, encoding="utf-8")
 
@@ -669,12 +711,22 @@ def _log_grows(base: str) -> int:
         provenance = {key: None if text is None else
                       hashlib.sha256(text.replace("\r\n", "\n").encode("utf-8")).hexdigest()
                       for key, text in sources.items()}
-    problems = log_problems(before, after, provenance)
-    counts = (len([line for line in before.splitlines() if line.strip()]),
-              len([line for line in after.splitlines() if line.strip()]))
-    print("\n".join(problems) or f"{LOG_PATH}: {counts[0]} lines at {base}, {counts[1]} now; it only grew"
+    problems = log_problems(before, after)
+    unmerged = unmerged_attempts(before, after, provenance) if provenance and not problems else []
+    counts = (len(_log_lines(before)), len(_log_lines(after)))
+    if problems or (unmerged and not evaluator_change):
+        print("\n".join(problems or unmerged + [
+            f"Certify with the evaluator and harness already merged. A change to them that changes a recorded "
+            f"count or candidate hash has to certify again in the same pull request: a maintainer who has "
+            f"reviewed it labels the pull request {EVALUATOR_CHANGE_LABEL} and runs this check again, which "
+            f"then lists these attempts instead of refusing them."]))
+        return 1
+    print(f"{LOG_PATH}: {counts[0]} lines at {base}, {counts[1]} now; it only grew"
           + ("" if provenance else ", and the base had no log, so its first attempts are reviewed here"))
-    return 1 if problems else 0
+    if unmerged:
+        print(f"Allowed by the {EVALUATOR_CHANGE_LABEL} label, for review with the change to the evaluator or "
+              f"harness:\n" + "\n".join(unmerged))
+    return 0
 
 
 if __name__ == "__main__":

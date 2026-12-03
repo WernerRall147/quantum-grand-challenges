@@ -56,6 +56,11 @@ python -m tooling.kernel_opt.record certify --task controlled_increment \
 logged before it runs, and a failed or interrupted attempt bars those sources for good, so certify
 only a candidate that has passed the loop; an exhaustive check that passed may be repeated. An
 edited candidate is a new one. The attempts log only grows, and CI refuses attempts made by an
-evaluator or harness that the same pull request changes, so merge such a change first. The
-OpenEvolve adapter that proposes candidates is in
-[`tooling/kernel_opt/openevolve`](../../openevolve/README.md).
+evaluator or harness that the same pull request changes, so merge such a change before certifying
+with it. The exception is a change that alters a recorded count or candidate hash: the record fails
+its checks until its entries are certified again, so it certifies them again in the same pull
+request, one `certify` at a time, each listing the entries still to do. A maintainer reviews the
+change to the evaluator or harness, adds the label `evaluator-change` to the pull request
+(`gh label create evaluator-change` makes it the first time) and runs the CI job again, which then
+lists those attempts instead of refusing them. The log must still only grow. The OpenEvolve adapter
+that proposes candidates is in [`tooling/kernel_opt/openevolve`](../../openevolve/README.md).

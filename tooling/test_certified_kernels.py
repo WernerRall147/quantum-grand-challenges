@@ -8,7 +8,8 @@ that is not the ratio of recorded counts, an entry without a passed held-out att
 the attempts log, or with more than one unless each was an exhaustive check that passed, counts or
 provenance that are not the latest attempt's, and a claim the record cannot support. Each of those
 is watched failing here, on a copy of the record changed the way the check guards against, and so is
-the rule that the attempts log only grows. Then every entry runs through the evaluator again: every
+the rule that the attempts log only grows and takes attempts only from the evaluator already merged,
+unless a maintainer has reviewed a change to it. Then every entry runs through the evaluator again: every
 input at each width it is checked at, and inputs drawn from a fresh seed at the scoring width, whose
 counts and gates must equal the record's. QGC_RECHECK_EXHAUSTIVE=1 tests every input at the scoring
 width too, which takes about two minutes.
@@ -17,6 +18,7 @@ width too, which takes about two minutes.
 from __future__ import annotations
 
 import copy
+import hashlib
 import json
 import os
 import shutil
@@ -26,6 +28,7 @@ from pathlib import Path
 
 import jsonschema
 import pytest
+import yaml
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO_ROOT))
@@ -130,11 +133,11 @@ def _attribution_as_text(document, attempts):
 
 
 def _repeated_after_a_sampled_attempt(document, attempts):
-    # The log holds two attempts per baseline candidate, both exhaustive and passed. Had the first
-    # been sampled, the second would be a second draw.
+    # A sampled attempt that passed, before the exhaustive one the entry cites: the second would have
+    # been a second draw. Inserted here, so that the case does not depend on what the log holds.
     candidate = at(document, LADDER, 16)["candidate"]
-    first = next(a for a in attempts if a["candidate"] == candidate and a["event"] == "attempt")
-    first["method"] = "sampled"
+    first = next(i for i, a in enumerate(attempts) if a["candidate"] == candidate)
+    attempts[first:first] = [{**attempts[first], "method": "sampled"}, dict(attempts[first + 1])]
 
 
 @pytest.mark.parametrize("tamper, expected", [
@@ -199,28 +202,88 @@ def test_an_attempt_added_must_be_made_by_the_evaluator_already_merged():
     base = json.dumps({"event": "attempt", **merged}) + "\n"
     by_merged = json.dumps({"event": "attempt", **merged}) + "\n" + json.dumps({"event": "result"}) + "\n"
     by_changed = json.dumps({"event": "attempt", **merged, "evaluator_sha256": "f" * 64}) + "\n"
-    assert record.log_problems(base, base + by_merged, merged) == []
-    found = record.log_problems(base, base + by_changed, merged)
+    assert record.unmerged_attempts(base, base + by_merged, merged) == []
+    found = record.unmerged_attempts(base, base + by_changed, merged)
     assert len(found) == 1 and "not made by the base branch's evaluator" in found[0], found
+
+
+def _base_branch(tmp_path: Path, monkeypatch, files: dict[str, str]) -> Path:
+    """A git repository whose one commit holds `files` and stands for the branch a change merges
+    into; `record` reads the attempts log from it, at its fixed path."""
+    root = tmp_path.resolve()
+    for name, text in files.items():
+        (root / name).parent.mkdir(parents=True, exist_ok=True)
+        (root / name).write_text(text, encoding="utf-8")
+    for arguments in (["init", "-q"], ["add", "."], ["-c", "user.name=test", "-c", "user.email=test@example.com",
+                                                     "commit", "-q", "--no-gpg-sign", "-m", "base"]):
+        subprocess.run(["git", *arguments], cwd=root, check=True, capture_output=True)
+    monkeypatch.setattr(record, "REPO_ROOT", root)
+    monkeypatch.setattr(record, "ATTEMPTS", root / record.LOG_PATH)
+    return root / record.LOG_PATH
 
 
 def test_attempts_added_where_the_base_has_no_evaluator_are_refused(tmp_path, monkeypatch, capsys):
     """A change that moves the evaluator finds none at the base to compare with. It must merge the move
     before certifying, or it could move, change and certify with the evaluator at once."""
-    root = tmp_path.resolve()
-    log = root / record.LOG_PATH
-    log.parent.mkdir(parents=True)
     attempt = json.dumps({"event": "attempt", "evaluator_sha256": "e" * 64, "harness_sha256": "h" * 64}) + "\n"
-    log.write_text(attempt, encoding="utf-8")
-    for arguments in (["init", "-q"], ["add", "."], ["-c", "user.name=test", "-c", "user.email=test@example.com",
-                                                     "commit", "-q", "--no-gpg-sign", "-m", "base"]):
-        subprocess.run(["git", *arguments], cwd=root, check=True, capture_output=True)
-    monkeypatch.setattr(record, "REPO_ROOT", root)
-    monkeypatch.setattr(record, "ATTEMPTS", log)
+    log = _base_branch(tmp_path, monkeypatch, {record.LOG_PATH: attempt})
     assert record._log_grows("HEAD") == 0  # a change that adds no attempt is not held up
     log.write_text(attempt * 2, encoding="utf-8")
     assert record._log_grows("HEAD") == 1
     assert "the base branch has no evaluator" in capsys.readouterr().out
+
+
+def test_a_maintainer_can_let_a_reviewed_change_to_the_evaluator_certify_with_it(tmp_path, monkeypatch, capsys):
+    """A change to the evaluator or harness that changes a recorded count or candidate hash leaves the
+    record failing its checks until it is certified again, so it has to certify in the same pull
+    request. CI passes --evaluator-change once a maintainer has labelled the change evaluator-change.
+    The attempts are then listed, not refused, and the log still only grows."""
+    evaluator, harness = "the merged evaluator\n", "the merged harness\n"
+    merged = {"evaluator_sha256": hashlib.sha256(evaluator.encode()).hexdigest(),
+              "harness_sha256": hashlib.sha256(harness.encode()).hexdigest()}
+    attempt = json.dumps({"event": "attempt", **merged}) + "\n"
+    log = _base_branch(tmp_path, monkeypatch, {record.LOG_PATH: attempt, record.EVALUATOR_PATH: evaluator,
+                                               record.HARNESS_PATH: harness})
+    by_changed = json.dumps({"event": "attempt", **merged, "evaluator_sha256": "f" * 64}) + "\n"
+    log.write_text(attempt + by_changed, encoding="utf-8")
+    assert record._log_grows("HEAD") == 1
+    assert "evaluator-change" in capsys.readouterr().out  # the refusal says how a reviewed change gets through
+    assert record._log_grows("HEAD", evaluator_change=True) == 0
+    allowed = capsys.readouterr().out
+    assert "it only grew" in allowed and "line 2 of the attempts log was not made by the base branch's evaluator" \
+        in allowed, allowed
+    log.write_text(by_changed + by_changed, encoding="utf-8")
+    assert record._log_grows("HEAD", evaluator_change=True) == 1
+    assert "line 1 of the attempts log was rewritten" in capsys.readouterr().out
+
+
+def test_the_log_check_refuses_a_log_moved_from_its_place(tmp_path, monkeypatch, capsys):
+    """Read where it was moved to, the log would be new at the base, and a new log is exempt."""
+    attempt = json.dumps({"event": "attempt"}) + "\n"
+    log = _base_branch(tmp_path, monkeypatch, {record.LOG_PATH: attempt})
+    moved = log.with_name("moved-attempts.jsonl")
+    moved.write_text(attempt, encoding="utf-8")
+    monkeypatch.setattr(record, "ATTEMPTS", moved)
+    assert record._log_grows("HEAD") == 1
+    assert f"must stay at {record.LOG_PATH}" in capsys.readouterr().out
+
+
+def test_certifying_one_entry_is_not_held_up_by_others_still_to_be_certified_again(tmp_path):
+    """A change to the harness can change every candidate hash at once, and the entries are then
+    certified again one at a time. Writing one must not wait for the rest, or none could be written.
+    The others' problems are returned, and the whole record still has to pass for CI."""
+    task_id = RECORD["tasks"][0]["id"]
+    stale = copy.deepcopy(RECORD)
+    entry(stale, OURS)["sources"][0]["sha256"] = "0" * 64
+    results, markdown = tmp_path / "record.json", tmp_path / "record.md"
+    later = record.write(stale, results=results, markdown=markdown, certifying=(task_id, LADDER))
+    assert json.loads(results.read_text(encoding="utf-8")) == stale
+    assert later and all(problem.startswith(f"{task_id}/{OURS}: ") for problem in later), later
+    results.unlink()
+    for certifying in ((task_id, OURS), None):  # the entry written, and a write that certifies nothing
+        with pytest.raises(ValueError, match="nothing was written"):
+            record.write(stale, results=results, markdown=markdown, certifying=certifying)
+    assert not results.exists()
 
 
 def test_a_kernel_certified_again_carries_the_provenance_of_its_latest_attempt(tmp_path):
@@ -260,3 +323,34 @@ def test_the_log_check_runs_against_a_commit_and_refuses_one_it_cannot_find():
     assert at_head.returncode == 0 and "it only grew" in at_head.stdout, at_head.stdout + at_head.stderr
     missing = log_grows("no-such-commit-anywhere")
     assert missing.returncode == 2 and "not a commit" in missing.stdout, missing.stdout
+
+
+@pytest.mark.skipif(sys.platform == "win32" or shutil.which("bash") is None, reason="the CI step is a bash script")
+def test_ci_passes_the_evaluator_change_flag_only_for_a_labelled_pull_request(tmp_path):
+    """The step in ci-cd.yml, run with stand-ins for git, gh and python. Only the label, read when the
+    step runs, adds --evaluator-change, and labels that cannot be read count as none."""
+    workflow = yaml.safe_load((REPO_ROOT / ".github" / "workflows" / "ci-cd.yml").read_text(encoding="utf-8"))
+    step = next(step for step in workflow["jobs"]["build-and-test"]["steps"]
+                if step.get("name") == "Attempts log only grows")
+    stand_ins = tmp_path / "bin"
+    stand_ins.mkdir()
+
+    def stand_in(name: str, body: str) -> None:
+        (stand_ins / name).write_text(f"#!/bin/sh\n{body}\n", encoding="utf-8")
+        (stand_ins / name).chmod(0o755)
+
+    stand_in("git", "exit 0")
+    stand_in("python", 'echo "$*" >> "$CALLS"')
+    called = {}
+    for case, gh in {"labelled": f"printf 'bug\\n{record.EVALUATOR_CHANGE_LABEL}\\n'", "unlabelled": "printf 'bug\\n'",
+                     "unreadable": "echo 'HTTP 403' >&2; exit 1"}.items():
+        stand_in("gh", gh)
+        calls = tmp_path / f"{case}.txt"
+        environment = {**os.environ, "PATH": f"{stand_ins}{os.pathsep}{os.environ['PATH']}", "CALLS": str(calls),
+                       "BASE_REF": "main", "GH_TOKEN": "unused", "LABELS": "repos/o/r/issues/1/labels"}
+        ran = subprocess.run(["bash", "--noprofile", "--norc", "-eo", "pipefail", "-c", step["run"]], env=environment,
+                             capture_output=True, text=True)
+        assert ran.returncode == 0, ran.stdout + ran.stderr
+        called[case] = calls.read_text(encoding="utf-8").strip()
+    strict = "-m tooling.kernel_opt.record log-grows --base FETCH_HEAD"
+    assert called == {"labelled": f"{strict} --evaluator-change", "unlabelled": strict, "unreadable": strict}, called

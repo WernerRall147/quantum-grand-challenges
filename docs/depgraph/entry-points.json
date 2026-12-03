@@ -92,6 +92,7 @@
     "tooling/test_architecture_claims.py",
     "tooling/test_check_codegen_live.py",
     "tooling/test_citation_claims.py",
+    "tooling/test_decision_model.py",
     "tooling/test_doc_claims.py",
     "tooling/test_estimate_provenance.py",
     "tooling/test_exciton_walk.py",

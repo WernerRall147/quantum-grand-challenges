@@ -1,14 +1,14 @@
 {
   "repo_relative_root": ".",
   "counts": {
-    "tracked": 1342,
-    "code_files": 325,
-    "python": 254,
+    "tracked": 1345,
+    "code_files": 327,
+    "python": 256,
     "qsharp": 55,
     "ts": 16,
-    "edges": 256,
-    "roots": 310,
-    "reachable": 350
+    "edges": 261,
+    "roots": 311,
+    "reachable": 352
   },
   "nodes": [
     ".github/hooks/scripts/agent_gates.py",
@@ -228,6 +228,7 @@
     "tooling/ci_validate_schema.py",
     "tooling/collect_and_compare.py",
     "tooling/create_hardware_kernels.py",
+    "tooling/decision_model.py",
     "tooling/depgraph/build_graph.py",
     "tooling/discover_problems.py",
     "tooling/estimator/generate_summary.py",
@@ -277,6 +278,7 @@
     "tooling/test_architecture_claims.py",
     "tooling/test_check_codegen_live.py",
     "tooling/test_citation_claims.py",
+    "tooling/test_decision_model.py",
     "tooling/test_doc_claims.py",
     "tooling/test_estimate_provenance.py",
     "tooling/test_exciton_walk.py",
@@ -1103,8 +1105,20 @@
       "tooling/discover_problems.py"
     ],
     [
+      "tooling/decision_model.py",
+      "agents/classifier/paper_classifier.py"
+    ],
+    [
       "tooling/eval_paper_classifier.py",
       "agents/classifier/paper_classifier.py"
+    ],
+    [
+      "tooling/eval_paper_classifier.py",
+      "knowledge/ingest/arxiv_ingester.py"
+    ],
+    [
+      "tooling/eval_paper_classifier.py",
+      "tooling/decision_model.py"
     ],
     [
       "tooling/generate_calibration_ensemble.py",
@@ -1165,6 +1179,14 @@
     [
       "tooling/sota_watch.py",
       "knowledge/ingest/arxiv_ingester.py"
+    ],
+    [
+      "tooling/test_decision_model.py",
+      "tooling/decision_model.py"
+    ],
+    [
+      "tooling/test_decision_model.py",
+      "tooling/eval_paper_classifier.py"
     ],
     [
       "tooling/test_estimate_provenance.py",

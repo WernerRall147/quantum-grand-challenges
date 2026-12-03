@@ -17,8 +17,8 @@ max_code_length: 10000
 llm:
   provider: "copilot_cli"
   # No retries anywhere, so a run makes one model call per iteration, each capped at
-  # max_ai_credits, which the Copilot CLI documents as a soft maximum per response: about
-  # 50 x 50 = 2,500 AI credits, plus run_pilot.py's one pre-flight call, capped at 5.
+  # max_ai_credits, which the Copilot CLI documents as a soft limit: about 50 x 50 = 2,500
+  # AI credits, plus run_pilot.py's one pre-flight call, capped at 30, the CLI's smallest limit.
   retries: 0
   models:
     - name: "auto"
@@ -26,8 +26,9 @@ llm:
       timeout: 300
       retries: 0
       max_ai_credits: 50
-      # Not enough on its own: the CLI still allows read-only tools. run_pilot.py denies every
-      # tool and checks that the model cannot read a file before the first iteration.
+      # Not enough on its own: the CLI still allows read-only tools. run_pilot.py denies the
+      # tools and MCP servers and checks that the model cannot read a file before the first
+      # iteration, and evaluator.py refuses a run that run_pilot.py did not start.
       allow_all_tools: false
 
 prompt:

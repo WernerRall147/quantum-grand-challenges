@@ -486,6 +486,7 @@
     "tooling/test_kernel_opt_openevolve.py"
   ],
   "tooling/kernel_opt/openevolve/proposer.py": [
+    "tooling/kernel_opt/openevolve/evaluator.py",
     "tooling/kernel_opt/openevolve/run_pilot.py",
     "tooling/test_kernel_opt_openevolve.py"
   ],
@@ -493,6 +494,7 @@
     "tooling/test_kernel_opt_openevolve.py"
   ],
   "tooling/kernel_opt/record.py": [
+    ".github/workflows/ci-cd.yml",
     "tooling/kernel_opt/openevolve/evaluator.py",
     "tooling/test_certified_kernels.py",
     "tooling/test_kernel_tasks.py"

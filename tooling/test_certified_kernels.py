@@ -4,13 +4,14 @@ The record holds the certified counts of the kernels the optimisation loop plann
 It must match its schema, and certified-kernels.md must be what it renders to. tooling/kernel_opt/
 record.py's `check` finds what is wrong without a simulator: a record its schema rejects, a source or
 reference whose hash is not the one certified, a published baseline without its attribution, a G_TQ
-that is not the ratio of recorded counts, an entry without exactly one passed held-out attempt of its
-own in the attempts log, counts or provenance that are not the attempt's, and a claim the record
-cannot support. Each of those is watched failing here, on a copy of the record changed the way the
-check guards against. Then every entry runs through the evaluator again: every input at each width
-it is checked at, and inputs drawn from a fresh seed at the scoring width, whose counts and gates
-must equal the record's. QGC_RECHECK_EXHAUSTIVE=1 tests every input at the scoring width too, which
-takes about two minutes.
+that is not the ratio of recorded counts, an entry without a passed held-out attempt of its own in
+the attempts log, or with more than one unless each was an exhaustive check that passed, counts or
+provenance that are not the latest attempt's, and a claim the record cannot support. Each of those
+is watched failing here, on a copy of the record changed the way the check guards against, and so is
+the rule that the attempts log only grows. Then every entry runs through the evaluator again: every
+input at each width it is checked at, and inputs drawn from a fresh seed at the scoring width, whose
+counts and gates must equal the record's. QGC_RECHECK_EXHAUSTIVE=1 tests every input at the scoring
+width too, which takes about two minutes.
 """
 
 from __future__ import annotations
@@ -18,6 +19,7 @@ from __future__ import annotations
 import copy
 import json
 import os
+import subprocess
 import sys
 from pathlib import Path
 
@@ -124,6 +126,14 @@ def _attribution_as_text(document, attempts):
     entry(document, LADDER)["attribution"] = "Khattar and Gidney"
 
 
+def _repeated_after_a_sampled_attempt(document, attempts):
+    # The log holds two attempts per baseline candidate, both exhaustive and passed. Had the first
+    # been sampled, the second would be a second draw.
+    candidate = at(document, LADDER, 16)["candidate"]
+    first = next(a for a in attempts if a["candidate"] == candidate and a["event"] == "attempt")
+    first["method"] = "sampled"
+
+
 @pytest.mark.parametrize("tamper, expected", [
     pytest.param(_toffoli_plus_one, "not the held-out attempt's T = 30", id="toffoli-plus-one"),
     pytest.param(_changed_source, "is not the file's", id="changed-source"),
@@ -138,6 +148,8 @@ def _attribution_as_text(document, attempts):
                  id="evaluator-hash-zeroed"),
     pytest.param(_one_attempt_two_entries, "rest on the same held-out attempt", id="one-attempt-two-entries"),
     pytest.param(_attribution_as_text, "schema: tasks/0/entries/1/attribution", id="attribution-as-text"),
+    pytest.param(_repeated_after_a_sampled_attempt, "only an exhaustive check that passed may be repeated",
+                 id="repeated-after-a-sampled-attempt"),
 ])
 def test_each_check_fails_on_what_it_guards_against(tamper, expected):
     document, attempts = copy.deepcopy(RECORD), copy.deepcopy(ATTEMPTS)
@@ -165,3 +177,25 @@ def test_a_recheck_finds_counts_the_trace_no_longer_gives():
     task["entries"][0]["results"][0]["toffoli"] -= 1
     problems, _ = record.recheck(document)
     assert len(problems) == 1 and "the trace now gives T = 4" in problems[0], problems
+
+
+def test_the_attempts_log_only_grows():
+    """A removed or rewritten attempt could free a barred candidate. CI compares the log with the
+    branch a pull request merges into."""
+    base = "".join(json.dumps({"event": "attempt", "n": n}) + "\n" for n in range(3))
+    assert record.log_problems("", base) == [] and record.log_problems(base, base + '{"event": "result"}\n') == []
+    assert "line 2 of the attempts log was rewritten" in record.log_problems(base, base.replace('"n": 1', '"n": 9'))[0]
+    assert "lost 1 line:" in record.log_problems(base, "".join(base.splitlines(True)[:2]))[0]
+    assert "not a JSON object" in record.log_problems(base, base + "[1, 2]\n")[0]
+
+
+def test_the_log_check_runs_against_a_commit_and_refuses_one_it_cannot_find():
+    """As CI runs it. A ref it cannot resolve is an error, not an empty log that anything grows from."""
+    def log_grows(base):
+        return subprocess.run([sys.executable, "-m", "tooling.kernel_opt.record", "log-grows", "--base", base],
+                              cwd=REPO_ROOT, capture_output=True, text=True)
+
+    at_head = log_grows("HEAD")
+    assert at_head.returncode == 0 and "it only grew" in at_head.stdout, at_head.stdout + at_head.stderr
+    missing = log_grows("no-such-commit-anywhere")
+    assert missing.returncode == 2 and "not a commit" in missing.stdout, missing.stdout

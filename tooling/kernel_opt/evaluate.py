@@ -44,9 +44,12 @@ read once, so that text is the reference that runs; and the SHA-256 of this file
 `tooling/verify_reversible.py`, the evaluator and the harness that run the check. It then tests
 every input when there are at most `exhaustive_limit` or `held_out_k` of them, and otherwise
 `held_out_k` inputs drawn from that seed.
-A candidate gets one attempt: `certify` refuses a second for a hash already in the log, whatever
-the first returned, so a failed attempt bars the candidate for good, and so does one stopped
-before it finished. Run one certifier at a time on a log.
+A candidate whose check is sampled gets one attempt: `certify` refuses a second for a hash already
+in the log, whatever the first returned, so the draw cannot be repeated until it passes. A failed
+attempt bars the candidate for good, and so does one stopped before it finished. The one
+exception is an exhaustive check that passed: it draws nothing, so repeating it cannot buy a
+luckier draw, and a repeat is how a certified kernel is checked again under a new evaluator. Run
+one certifier at a time on a log.
 
 Each check runs in a Python process of its own, because `verify_reversible` re-initialises the
 global Q# interpreter, and so that a candidate that never halts can be stopped after `timeout`
@@ -210,10 +213,11 @@ def evaluate(project_root: str | Path, spec: Spec, *, timeout: float = 600.0) ->
 
 
 def certify(project_root: str | Path, spec: Spec, log: str | Path, *, timeout: float = 3600.0) -> Evaluation:
-    """The held-out check, once per candidate and task, recorded in the attempts log `log`.
+    """The held-out check, recorded in the attempts log `log`.
 
     Raises AttemptRefused, and appends nothing, if the log already holds an attempt on this
-    candidate for this task. Otherwise appends the attempt, with its seed and the SHA-256 of the
+    candidate for this task, unless every earlier attempt was an exhaustive check that passed and
+    this one is exhaustive too. Otherwise appends the attempt, with its seed and the SHA-256 of the
     reference, before any test runs, and the result when the check ends, whether the candidate
     passed, failed or was stopped. The reference is read once, and that text is what runs.
     """
@@ -222,13 +226,16 @@ def certify(project_root: str | Path, spec: Spec, log: str | Path, *, timeout: f
         scratch = Path(scratch)
         snapshot = _snapshot(project_root, scratch / "candidate")
         candidate = candidate_hash(snapshot, spec)
-        for record in _records(log):
-            if record.get("event") == "attempt" and (record.get("task"), record.get("candidate")) == (spec.task, candidate):
-                raise AttemptRefused(
-                    f"candidate {candidate} already had its held-out attempt on task {spec.task!r}, at "
-                    f"{record.get('at')}. A second would void the guarantee of the first, so it is refused.")
         # verify_reversible tests every input whenever there are at most k of them.
         exhaustive = spec.domain_size <= max(spec.exhaustive_limit, spec.held_out_k)
+        earlier = [record for record in _records(log)
+                   if (record.get("task"), record.get("candidate")) == (spec.task, candidate)]
+        if earlier and not (exhaustive and passed_exhaustively(earlier)):
+            first = next((record for record in earlier if record.get("event") == "attempt"), earlier[0])
+            raise AttemptRefused(
+                f"candidate {candidate} already had its held-out attempt on task {spec.task!r}, at "
+                f"{first.get('at')}. Only an exhaustive check that passed may be repeated; a second attempt "
+                f"after any other would void the guarantee of the first or bypass its failure, so it is refused.")
         k = spec.domain_size if exhaustive else spec.held_out_k
         seed = None if exhaustive else secrets.randbits(64)
         reference = spec.reference.read_text(encoding="utf-8")
@@ -302,6 +309,16 @@ def _run(scratch: Path, snapshot: Path, spec: Spec, reference: str, mode: str, c
         tail = " | ".join(line.strip() for line in output[-3:]) or "no output"
         return Evaluation(mode, spec.task, candidate, False, f"its check stopped with exit code {done.returncode}: {tail}")
     return Evaluation(mode, spec.task, candidate, **json.loads(result_path.read_text(encoding="utf-8")))
+
+
+def passed_exhaustively(records: list[Mapping[str, Any]]) -> bool:
+    """Whether one candidate's records in an attempts log are attempts, each followed by its result,
+    that were all exhaustive checks and all passed."""
+    attempts = [record for record in records if record.get("event") == "attempt"]
+    return (bool(attempts)
+            and [record.get("event") for record in records] == ["attempt", "result"] * len(attempts)
+            and all(record.get("method") == "exhaustive" for record in attempts)
+            and all(record.get("accepted") is True for record in records if record.get("event") == "result"))
 
 
 def _records(log: Path) -> list[dict[str, Any]]:

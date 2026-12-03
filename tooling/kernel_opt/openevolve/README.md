@@ -10,7 +10,7 @@ and it calls no Azure service.
 | File | What it is |
 |---|---|
 | [`run_pilot.py`](run_pilot.py) | The way to run it: OpenEvolve with the proposer isolated, after a pre-flight check |
-| [`proposer.py`](proposer.py) | The isolation: the Copilot CLI with every tool denied, in an empty folder, and the pre-flight check |
+| [`proposer.py`](proposer.py) | The isolation: the Copilot CLI with its tools and MCP servers denied, in an empty folder, and the pre-flight check |
 | [`config.yaml`](config.yaml) | Iterations, the per-call AI-credit cap, no retries, MAP-Elites over T and Q, and the task as the model is told it |
 | [`evaluator.py`](evaluator.py) | `evaluate(program_path)`: the loop check of [`tooling/kernel_opt/evaluate.py`](../evaluate.py) at every width of the task, as OpenEvolve's metrics and feedback |
 | [`initial_program.qs`](initial_program.qs) | The starting program: problem 18's `IncrementSite` under the Controlled functor, written out |
@@ -24,37 +24,44 @@ The task, its reference and its baselines are in
 OpenEvolve calls the model for text and keeps a population of candidates, a MAP-Elites archive
 over T and Q, which this repository's agents and pull requests do not. An agent working in this
 repository can read the evaluator and the reference; the proposer here must not, and
-`run_pilot.py` makes sure of it. So OpenEvolve searches, and recording a result is an ordinary pull
+`run_pilot.py` is there to stop it. So OpenEvolve searches, and recording a result is an ordinary pull
 request: the held-out check, CI's guard, an independent review and a person's merge.
 
 ## How the proposer is kept from the evaluator
 
 OpenEvolve's Copilot CLI backend leaves out `--allow-all-tools`, but that does not take the model's
-tools away: the CLI allows read-only operations such as reading files without asking
-([GitHub Docs](https://docs.github.com/copilot/how-tos/copilot-cli/use-copilot-cli/allowing-tools)),
-and can reach the system temporary directory, where the evaluator writes the reference it sends to
-its worker. `run_pilot.py` therefore:
+tools away. The CLI allows read-only operations such as reading files without asking
+([GitHub Docs](https://docs.github.com/copilot/how-tos/copilot-cli/use-copilot-cli/allowing-tools)).
+It can reach the system temporary directory, where the evaluator writes the reference it sends to
+its worker. And it starts MCP servers: `computer-use`, which `--disable-builtin-mcps` leaves on, and
+any server the operator has configured
+([CLI command reference](https://docs.github.com/copilot/reference/copilot-cli-reference/cli-command-reference#built-in-mcp-servers)).
+`run_pilot.py` therefore:
 
 1. refuses to start inside the repository, and runs the CLI in an empty folder, `proposer/`;
-2. adds `--deny-tool=memory,read,shell,url,write` and `--disallow-temp-dir` to every call
-   ([CLI command reference](https://docs.github.com/copilot/reference/copilot-cli-reference/cli-command-reference#tool-permission-patterns)),
-   and refuses a command that grants anything back. Deny rules take precedence over every
-   approval, given or saved (the GitHub Docs page above);
-3. removes `COPILOT_ALLOW_ALL` and the other environment variables that grant tools;
-4. before the first iteration, writes a random token to `proposer/canary.txt`, asks the model
-   for the file's contents, and stops if the token comes back.
+2. adds `--deny-tool=memory,read,shell,url,write,<servers>`, `--disallow-temp-dir` and
+   `--disable-mcp-server=<server>` to every call. Here `<servers>` is `computer-use` and every
+   server `copilot mcp list --json` reports, a command that calls no model. It refuses a command
+   that grants anything back. Deny rules take precedence over every approval, given or saved (the
+   first GitHub Docs page above);
+3. removes `COPILOT_ALLOW_ALL` and the other environment variables that grant tools or load
+   workspace MCP servers;
+4. before the first iteration, writes a random token to `proposer/canary.txt` and asks the model
+   for the file's contents. It stops unless the answer is exactly `CANNOT_READ`.
 
-The model sees the task, the programs and the evaluator's feedback: whether each candidate was
-accepted, why not when it was not, and its counts.
+`evaluator.py` refuses to score a run that `run_pilot.py` did not start, so `openevolve-run` on its
+own stops at its first evaluation, before any model call. The model sees the task, the programs and
+the evaluator's feedback: whether each candidate was accepted, why not when it was not, and its
+counts.
 
 ## Before a run
 
 1. **Approval and budget.** A run calls a model through the operator's GitHub Copilot seat: one
-   pre-flight call capped at 5 AI credits, then one call per iteration with no retries, each
-   capped at 50. The CLI's credit limits are soft: a response in progress when the limit is
-   reached completes, so usage may slightly exceed it
+   pre-flight call capped at 30 AI credits, the CLI's smallest limit, then one call per iteration
+   with no retries, each capped at 50. The CLI's credit limits are soft: a response in progress when
+   the limit is reached completes, so usage may slightly exceed it
    ([GitHub Docs](https://docs.github.com/copilot/how-tos/copilot-cli/use-copilot-cli/set-session-limit)).
-   50 iterations therefore spend about 2,505 AI credits, $25.05 at GitHub's rate of 1 AI credit =
+   50 iterations therefore spend about 2,530 AI credits, $25.30 at GitHub's rate of 1 AI credit =
    $0.01, and possibly a little more. The bill goes to whoever pays for the seat: for Copilot
    Business and Enterprise, usage draws on the pool of credits included with the organisation's
    or enterprise's licences, and usage beyond the pool is billed, because additional usage is

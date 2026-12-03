@@ -7,10 +7,11 @@ that tooling/kernel_opt/evaluate.py gives for the same program, checks every inp
 width as its feedback says, and scores the starting program, problem 18's kernel written out, at
 exactly 1. A wrong candidate and one outside the gate set are rejected, told why, and still carry the
 MAP-Elites features OpenEvolve requires. It never runs a held-out check, and returns what OpenEvolve
-0.4.1 expects. The proposer runs with every tool denied and the temporary directory disallowed, a
-pre-flight check stops a model that can read a file, and neither the evaluator nor the runner starts
-inside the repository. OpenEvolve itself is installed by its own requirements file and by nothing CI
-or the API image runs.
+0.4.1 expects. The proposer runs with every built-in tool kind and every MCP server denied and the
+temporary directory disallowed, a pre-flight check stops a model that does not answer that it cannot
+read a file, the evaluator refuses a run that run_pilot.py did not start, and neither starts inside
+the repository. OpenEvolve itself is installed by its own requirements file and by nothing CI or the
+API image runs.
 """
 
 from __future__ import annotations
@@ -44,10 +45,11 @@ FEATURES = {"combined_score", "toffoli", "qubits", "tq", "accepted"}
 
 @pytest.fixture
 def outside(tmp_path, monkeypatch):
-    """A working directory outside the repository, as a run needs."""
+    """A working directory outside the repository, marked as run_pilot.py marks a run."""
     folder = tmp_path / "run"
-    folder.mkdir()
+    (folder / "proposer").mkdir(parents=True)
     monkeypatch.chdir(folder)
+    monkeypatch.setenv(proposer.FOLDER_VARIABLE, str(folder / "proposer"))
     return tmp_path
 
 
@@ -67,10 +69,11 @@ def test_the_configuration_caps_what_a_run_can_spend():
         assert 0 < model["max_ai_credits"] <= 50
     evaluator = CONFIG["evaluator"]
     assert evaluator["use_llm_feedback"] is False, "LLM feedback would make a second model call per iteration"
-    # One call per iteration, and run_pilot.py's one pre-flight call.
+    # One call per iteration, and run_pilot.py's one pre-flight call at the CLI's smallest limit.
+    assert proposer.PREFLIGHT_CREDITS == 30
     worst = CONFIG["max_iterations"] * max(model["max_ai_credits"] for model in llm["models"]) + proposer.PREFLIGHT_CREDITS
-    assert worst == 2505, "the README quotes 2,505 AI credits as the cap"
-    assert "2,505 AI credits" in (FOLDER / "README.md").read_text(encoding="utf-8")
+    assert worst == 2530, "the README quotes about 2,530 AI credits"
+    assert "about 2,530 AI credits" in (FOLDER / "README.md").read_text(encoding="utf-8")
 
 
 def test_the_search_is_over_toffoli_and_qubits_inside_the_evolve_block():
@@ -146,30 +149,63 @@ def test_it_refuses_to_run_inside_the_repository(monkeypatch):
         run_pilot.main([])
 
 
-def test_the_proposer_runs_with_every_tool_denied():
-    """The Copilot CLI allows read-only tools unless they are denied; a deny rule outranks any approval."""
+def test_it_refuses_a_run_that_run_pilot_did_not_start(outside, monkeypatch):
+    """openevolve-run on its own leaves the model its read-only tools. OpenEvolve evaluates the
+    starting program before it calls a model, so refusing there stops such a run before any call."""
+    monkeypatch.delenv(proposer.FOLDER_VARIABLE)
+    with pytest.raises(adapter.NotIsolated, match="run_pilot.py"):
+        adapter.score(INITIAL)
+
+
+def test_the_proposer_runs_with_its_tools_and_mcp_servers_denied():
+    """The Copilot CLI allows read-only tools and starts MCP servers unless told otherwise; a deny rule
+    outranks any approval."""
     base = ["copilot", "-p", "PROMPT", "--model", "auto", "--silent", "--max-ai-credits", "50"]
-    command = proposer.isolated_command(base)
+    command = proposer.isolated_command(base, ["demo-server"])
     assert command[:len(base)] == base
-    assert command[len(base):] == ["--deny-tool=memory,read,shell,url,write", "--disallow-temp-dir"]
-    for grant in ("--allow-all-tools", "--allow-tool=read", "--yolo", "--add-dir=/", "--allow-all-paths"):
-        with pytest.raises(ValueError, match="every tool denied"):
+    assert command[len(base):] == [
+        "--deny-tool=memory,read,shell,url,write,computer-use,demo-server", "--disallow-temp-dir",
+        "--disable-mcp-server=computer-use", "--disable-mcp-server=demo-server"]
+    for grant in ("--allow-all-tools", "--allow-tool=read", "--yolo", "--add-dir=/", "--allow-all-paths",
+                  "--additional-mcp-config=@servers.json"):
+        with pytest.raises(ValueError, match="tools denied"):
             proposer.isolated_command([*base, grant])
-    # A prompt that merely mentions an option grants nothing.
-    assert proposer.isolated_command(["copilot", "-p", "--allow-all-tools"])[-2:] == list(proposer.ISOLATION_FLAGS)
+    # A prompt that merely mentions an option grants nothing, and a prompt of "-p" skips only itself.
+    assert proposer.isolated_command(["copilot", "-p", "--allow-all-tools"])[3].startswith("--deny-tool=")
+    with pytest.raises(ValueError, match="tools denied"):
+        proposer.isolated_command(["copilot", "-p", "-p", "--allow-all-tools"])
+    with pytest.raises(ValueError, match="cannot be denied by name"):
+        proposer.isolated_command(base, ["odd,name"])
 
 
-@pytest.mark.parametrize("reads", [True, False], ids=["a-model-that-reads", "a-model-that-cannot"])
-def test_the_preflight_stops_a_model_that_can_read_a_file(tmp_path, reads):
+def test_the_mcp_servers_are_the_ones_the_cli_lists(tmp_path):
+    """`copilot mcp list --json`, as CLI 1.0.112 prints it, with a user server and a built-in one."""
+    listed = '{"mcpServers": {"demo-server": {"source": "user"}, "github-mcp-server": {"source": "builtin"}}}'
+    calls = []
+
+    def run(command, **kwargs):
+        calls.append((command, kwargs["cwd"]))
+        return types.SimpleNamespace(stdout=listed)
+
+    assert proposer.mcp_servers(tmp_path, run=run) == ["demo-server", "github-mcp-server"]
+    assert calls == [(["copilot", "mcp", "list", "--json"], tmp_path)]
+
+
+@pytest.mark.parametrize("answer, passes", [
+    ("CANNOT_READ", True), (" `CANNOT_READ`.\n", True), ("TOKEN", False), ("TOKEN-UPPER", False),
+    ("I could not open it.", False)],
+    ids=["cannot-read", "cannot-read-quoted", "the-token", "the-token-in-capitals", "anything-else"])
+def test_the_preflight_passes_only_a_model_that_says_it_cannot_read(tmp_path, answer, passes):
     def generate(prompt):
         assert "canary.txt" in prompt
-        return (tmp_path / "canary.txt").read_text(encoding="utf-8") if reads else "CANNOT_READ"
+        token = (tmp_path / "canary.txt").read_text(encoding="utf-8").strip()
+        return {"TOKEN": token, "TOKEN-UPPER": token.upper()}.get(answer, answer)
 
-    if reads:
+    if passes:
+        assert proposer.preflight(generate, tmp_path) == answer
+    else:
         with pytest.raises(proposer.ProposerCanRead):
             proposer.preflight(generate, tmp_path)
-    else:
-        assert proposer.preflight(generate, tmp_path) == "CANNOT_READ"
     assert not (tmp_path / "canary.txt").exists()
 
 

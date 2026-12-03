@@ -12,12 +12,15 @@ the files it names and to what a re-run gives.
     python -m tooling.kernel_opt.record certify --task controlled_increment --baseline clean-ancilla-ladder
     python -m tooling.kernel_opt.record certify --task controlled_increment --candidate DIR --id ID --label TEXT
     python -m tooling.kernel_opt.record render
+    python -m tooling.kernel_opt.record log-grows --base origin/main
 
-`certify` runs `evaluate.certify` at every width of the task. A candidate gets one attempt per
-width: a failed or interrupted attempt bars those sources for good, so certify only what has
-already passed the loop. An entry is recorded only if every width passed, and replaces an entry
-with the same id. `render` copies the task's description, labels and attributions from task.json
-into the record and regenerates the Markdown; it never changes a count or a certification.
+`certify` runs `evaluate.certify` at every width of the task. A sampled check is one attempt per
+candidate, and a failed or interrupted attempt bars those sources for good, so certify only what
+has already passed the loop. An entry is recorded only if every width passed, and replaces an
+entry with the same id. `render` copies the task's description, labels and attributions from
+task.json into the record and regenerates the Markdown; it never changes a count or a
+certification. `log-grows` fails if the attempts log lost or changed a line since the given
+commit; CI runs it against the branch a pull request merges into.
 """
 
 from __future__ import annotations
@@ -27,6 +30,7 @@ import copy
 import hashlib
 import json
 import re
+import subprocess
 import sys
 import tempfile
 from datetime import datetime, timezone
@@ -178,6 +182,8 @@ def comparisons(entries: list[Mapping[str, Any]], width: int) -> list[dict[str, 
                 entry_tq, against_tq = _at(entry, width)["tq"], _at(against, width)["tq"]
             except KeyError:
                 continue  # `check` reports an entry without a result at every width
+            if not entry_tq:
+                continue  # no ratio with nothing below it
             found.append({"entry": entry["id"], "against": against["id"], "against_role": against["role"],
                           "width": width, "entry_tq": entry_tq, "against_tq": against_tq,
                           "g_tq": round(against_tq / entry_tq, 6)})
@@ -284,7 +290,9 @@ def _comparison_problems(task_record_: Mapping[str, Any]) -> list[str]:
         if (comparison["entry_tq"], comparison["against_tq"]) != (entry_tq, against_tq):
             found.append(f"comparison {name}: T x Q {comparison['entry_tq']} and {comparison['against_tq']} are not "
                          f"the recorded {entry_tq} and {against_tq}")
-        if comparison["g_tq"] != round(against_tq / entry_tq, 6):
+        if not entry_tq:
+            found.append(f"comparison {name}: there is no G_TQ against an entry with T x Q of 0")
+        elif comparison["g_tq"] != round(against_tq / entry_tq, 6):
             found.append(f"comparison {name}: G_TQ {comparison['g_tq']} is not {against_tq} / {entry_tq} = "
                          f"{round(against_tq / entry_tq, 6)}")
     return found
@@ -312,6 +320,8 @@ def _entry_problems(task: Task, entry: Mapping[str, Any], attempts: list[Mapping
         yield (f"{relative(task.reference)} has changed since this entry was certified against it. The reference "
                f"defines the task, so a changed reference is a new task: give it a new id in task.json and certify "
                f"its entries again")
+    if entry["certified_on"] > datetime.now(timezone.utc).date().isoformat():
+        yield f"certified on {entry['certified_on']}, a date still to come"
     widths = [result["width"] for result in entry["results"]]
     if widths != list(task.widths):
         yield f"certified at n = {widths}, not at every width of the task, {list(task.widths)}"
@@ -354,14 +364,15 @@ def _result_problems(task: Task, entry: Mapping[str, Any], project: Path, result
         yield f"the test distribution of a {correctness['method']} check is {DISTRIBUTION.get(correctness['method'])!r}"
     records = _records_for(attempts, task.id, result["candidate"])
     events = [record.get("event") for record in records]
-    if events != ["attempt", "result"]:
+    if events != ["attempt", "result"] and not kernel_evaluate.passed_exhaustively(records):
         yield (f"the attempts log holds {events or 'nothing'} for this candidate, not one attempt and its "
-               f"result: a candidate gets one held-out attempt, and only a passed one is recorded")
+               f"result: a candidate gets one held-out attempt, and only an exhaustive check that passed may "
+               f"be repeated")
         return
-    attempt, outcome = records
+    attempt, outcome = records[-2:]
     if outcome.get("accepted") is not True:
         yield "its held-out attempt failed, so it cannot be recorded as certified"
-    logged = outcome.get("verification") or {}
+    logged = outcome.get("verification") if isinstance(outcome.get("verification"), dict) else {}
     if (outcome.get("toffoli"), outcome.get("qubits"), outcome.get("gates")) != \
             (result["toffoli"], result["qubits"], result["gates"]):
         yield (f"the recorded T = {result['toffoli']}, Q = {result['qubits']} and gates are not the held-out "
@@ -374,10 +385,34 @@ def _result_problems(task: Task, entry: Mapping[str, Any], project: Path, result
             yield f"checked_with {key} is not the one the held-out attempt logged, {attempt.get(key)}"
     if outcome.get("qdk") != entry["qdk"]:
         yield f"qdk {entry['qdk']} is not the held-out attempt's {outcome.get('qdk')}"
+    if str(outcome.get("at", ""))[:10] > entry["certified_on"]:
+        yield f"certified on {entry['certified_on']}, before its held-out attempt ended, {outcome.get('at')}"
 
 
-def _records_for(attempts: list[Mapping[str, Any]], task_id: str, candidate: str) -> list[Mapping[str, Any]]:
-    return [record for record in attempts if (record.get("task"), record.get("candidate")) == (task_id, candidate)]
+def _records_for(attempts: list[Any], task_id: str, candidate: str) -> list[Mapping[str, Any]]:
+    return [record for record in attempts
+            if isinstance(record, dict) and (record.get("task"), record.get("candidate")) == (task_id, candidate)]
+
+
+def log_problems(base: str, current: str) -> list[str]:
+    """What is wrong with the attempts log `current`, given `base`, the log on the branch it merges
+    into. The log only grows: a removed or rewritten attempt could free a barred candidate."""
+    before = [line for line in base.splitlines() if line.strip()]
+    after = [line for line in current.splitlines() if line.strip()]
+    for number, (old, new) in enumerate(zip(before, after), 1):
+        if old != new:
+            return [f"line {number} of the attempts log was rewritten: the log only grows"]
+    if len(after) < len(before):
+        lost = len(before) - len(after)
+        return [f"the attempts log lost {lost} line{'s' if lost != 1 else ''}: the log only grows"]
+    found = []
+    for number, line in enumerate(after[len(before):], len(before) + 1):
+        try:
+            if not isinstance(json.loads(line), dict):
+                raise ValueError("not an object")
+        except ValueError as error:
+            found.append(f"line {number} of the attempts log is not a JSON object: {error}")
+    return found
 
 
 def _strings(value: Any) -> Iterator[str]:
@@ -398,9 +433,9 @@ def recheck(record: Mapping[str, Any], *, sample: int = 4096, exhaustive: bool =
     Every checked width is tested on every input. The scoring width is tested on `sample` inputs drawn
     from a fresh secrets.randbits(64) seed, so each recheck is new evidence, or on every input when
     `exhaustive`. Between full replays that is enough, because `check` pins what an exhaustive
-    certification depends on: the kernel's sources and the harness, through the candidate hash, and
-    the reference. What a new evaluator or qdk could change, the counts and the gates, is compared
-    exactly here. Returns (problems, what was run).
+    certification depends on: the kernel's sources and the generated Q# harness, through the
+    candidate hash, and the reference. What a new evaluator or qdk could change, the counts and the
+    gates, is compared exactly here. Returns (problems, what was run).
     """
     problems, ran = [], []
     for task_record_ in record["tasks"]:
@@ -457,8 +492,9 @@ def render_markdown(record: Mapping[str, Any]) -> str:
         "*Exhaustive* means every value of the input registers was checked, with every qubit the operation",
         "allocated back in |0>. A *sampled* check states its guarantee: with confidence 1 - delta, the failure",
         "probability under the uniform test distribution is at most epsilon. Every held-out attempt, passed or",
-        "failed, is in [`certified-kernels-attempts.jsonl`](certified-kernels-attempts.jsonl), and a candidate",
-        "gets one.",
+        "failed, is in [`certified-kernels-attempts.jsonl`](certified-kernels-attempts.jsonl), which only grows.",
+        "A candidate gets one, except that an exhaustive check that passed, which draws nothing, may be",
+        "repeated, as when a kernel is certified again under a new evaluator.",
     ]
     for task in record["tasks"]:
         lines += _render_task(task)
@@ -549,8 +585,12 @@ def main(argv: list[str] | None = None) -> int:
     commands.add_parser("render", help="copy descriptions from task.json and regenerate the Markdown")
     recheck_ = commands.add_parser("recheck", help="run every entry through the evaluator again")
     recheck_.add_argument("--exhaustive", action="store_true", help="test every input at the scoring width too")
+    grows = commands.add_parser("log-grows", help="check that the attempts log only grew since a git ref")
+    grows.add_argument("--base", required=True, help="the commit the change merges into, such as origin/main")
     arguments = parser.parse_args(argv)
 
+    if arguments.command == "log-grows":
+        return _log_grows(arguments.base)
     record = load()
     if arguments.command == "render":
         write(refreshed(record))
@@ -577,6 +617,25 @@ def main(argv: list[str] | None = None) -> int:
     write(with_entry(record, task, entry))
     print(f"recorded {entry['id']} in {relative(RESULTS)} and {relative(MARKDOWN)}")
     return 0
+
+
+def _log_grows(base: str) -> int:
+    """Compare the attempts log with its version at the commit `base`; a missing commit is an error,
+    not an empty log, so a mistyped ref cannot pass."""
+    def git(*arguments: str) -> subprocess.CompletedProcess:
+        return subprocess.run(["git", *arguments], cwd=REPO_ROOT, capture_output=True, text=True, encoding="utf-8")
+
+    if git("rev-parse", "--verify", "--quiet", f"{base}^{{commit}}").returncode != 0:
+        print(f"{base} is not a commit here; fetch it first")
+        return 2
+    path = relative(ATTEMPTS)
+    before = git("show", f"{base}:{path}").stdout if git("cat-file", "-e", f"{base}:{path}").returncode == 0 else ""
+    after = ATTEMPTS.read_text(encoding="utf-8") if ATTEMPTS.exists() else ""
+    problems = log_problems(before, after)
+    counts = (len([line for line in before.splitlines() if line.strip()]),
+              len([line for line in after.splitlines() if line.strip()]))
+    print("\n".join(problems) or f"{path}: {counts[0]} lines at {base}, {counts[1]} now; it only grew")
+    return 1 if problems else 0
 
 
 if __name__ == "__main__":

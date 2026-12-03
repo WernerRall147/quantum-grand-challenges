@@ -16,13 +16,15 @@ toffoli and qubits are the MAP-Elites feature dimensions, which OpenEvolve requi
 result, so a rejected candidate carries them as 0.0.
 
 The model must have no way to read the reference, the evaluator or the attempts log. run_pilot.py
-runs it with every tool denied, in an empty folder, after checking that it cannot read a file
-(proposer.py). As a second line, `evaluate` refuses to run inside the repository.
+runs it with its tools and MCP servers denied, in an empty folder, after checking that it cannot
+read a file (proposer.py). `evaluate` refuses to run unless run_pilot.py started the run, and
+inside the repository.
 """
 
 from __future__ import annotations
 
 import json
+import os
 import shutil
 import sys
 import tempfile
@@ -35,6 +37,7 @@ if str(REPO_ROOT) not in sys.path:
 
 from tooling.kernel_opt import evaluate as kernel_evaluate  # noqa: E402
 from tooling.kernel_opt import record  # noqa: E402
+from tooling.kernel_opt.openevolve import proposer  # noqa: E402
 from tooling.kernel_opt.task import Task  # noqa: E402
 
 TASK = Task.load("controlled_increment")
@@ -48,6 +51,10 @@ class InsideRepository(RuntimeError):
     """OpenEvolve was started inside this repository."""
 
 
+class NotIsolated(RuntimeError):
+    """OpenEvolve was started some other way than run_pilot.py, which isolates the proposer."""
+
+
 def evaluate(program_path: str):
     """OpenEvolve's entry point: the metrics and the feedback, as an EvaluationResult."""
     from openevolve.evaluation_result import EvaluationResult
@@ -59,6 +66,7 @@ def evaluate(program_path: str):
 def score(program_path: str | Path) -> tuple[dict[str, float], dict[str, str]]:
     """The metrics and the feedback for one proposed program."""
     refuse_inside_repository()
+    refuse_unless_isolated()
     starting = starting_tq()
     with tempfile.TemporaryDirectory(prefix="kernel-opt-candidate-") as scratch:
         project = Path(scratch)
@@ -82,6 +90,16 @@ def score(program_path: str | Path) -> tuple[dict[str, float], dict[str, str]]:
                 f"T = {result.toffoli} Toffoli gates, Q = {result.qubits} qubits, T x Q = {result.tq}. The starting "
                 f"program has T x Q = {starting}.")
     return metrics, {"feedback": feedback}
+
+
+def refuse_unless_isolated() -> None:
+    """openevolve-run on its own leaves the model its read-only tools; run_pilot.py takes them away
+    and marks the run by naming the proposer's folder. Without that, the first evaluation, which
+    OpenEvolve makes before it calls a model, stops the run."""
+    folder = os.environ.get(proposer.FOLDER_VARIABLE)
+    if not folder or not Path(folder).is_dir():
+        raise NotIsolated("Start the pilot with tooling/kernel_opt/openevolve/run_pilot.py, which denies the model "
+                          "its tools before any call. openevolve-run on its own leaves it able to read files.")
 
 
 def refuse_inside_repository() -> None:

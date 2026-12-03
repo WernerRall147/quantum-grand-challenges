@@ -4,12 +4,13 @@
     python /path/to/quantum-grand-challenges/tooling/kernel_opt/openevolve/run_pilot.py
 
 Use this instead of openevolve-run, whose Copilot CLI backend leaves the model its read-only tools
-(proposer.py says why). It refuses to start inside the repository, makes an empty folder,
-proposer/, for the CLI to run in, removes environment variables that would grant tools, and checks
-with one call, capped at 5 AI credits, that the model cannot read a file. Then it runs OpenEvolve
-with config.yaml, writing to openevolve_output/, until max_iterations or until a candidate's T x Q
-reaches the cheapest certified published baseline's. It certifies nothing: README.md says what
-follows a run.
+(proposer.py says why); evaluator.py refuses a run this did not start. It refuses to start inside
+the repository, makes an empty folder, proposer/, for the CLI to run in, removes environment
+variables that would grant tools or load workspace MCP servers, and checks with one call, capped
+at 30 AI credits, the CLI's smallest limit, that the model cannot read a file. Then it runs
+OpenEvolve with config.yaml, writing to openevolve_output/, until max_iterations or until a
+candidate's T x Q reaches the cheapest certified published baseline's. It certifies nothing:
+README.md says what follows a run.
 """
 
 from __future__ import annotations

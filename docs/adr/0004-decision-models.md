@@ -1,4 +1,4 @@
-# ADR-0003: Where a decision model may be used, and the experiment that decides whether it is
+# ADR-0004: Where a decision model may be used, and the experiment that decides whether it is
 
 Date: 2026-12-03
 Status: Proposed

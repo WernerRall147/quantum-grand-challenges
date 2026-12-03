@@ -1,6 +1,6 @@
 """A decision model may only reach a paper classification through guards against over-claiming.
 
-tooling/decision_model.py is the ADR-0003 experiment. Its answers are probabilistic and the
+tooling/decision_model.py is the ADR-0004 experiment. Its answers are probabilistic and the
 confidence field is documented only by other System One providers, so these tests pin the
 three ways an over-claim could slip through: an option the model was never offered, a
 STRONG answer with no confidence or a low one, and an exit code that ignores the operating

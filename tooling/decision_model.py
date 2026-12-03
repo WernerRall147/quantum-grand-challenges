@@ -1,6 +1,6 @@
 """Ask Microsoft-Decision-1.1 what speedup a paper claims. An experiment, not a component.
 
-ADR-0003 allows a decision model only where a labelled set can measure it and nothing it
+ADR-0004 allows a decision model only where a labelled set can measure it and nothing it
 returns reaches a verdict. This module is that experiment for the paper classifier:
 eval_paper_classifier.py --classifier decision scores it on the same Zoo-labelled papers,
 by the same over-claim rate, as the phrase matcher in agents/classifier/paper_classifier.py.

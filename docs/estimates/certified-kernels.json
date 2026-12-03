@@ -65,7 +65,7 @@
           "certified_on": "2026-12-03",
           "checked_with": {
             "reference_sha256": "a314586daba21549440bccea5ec8da801faac23f1e8d0d4d8bb994d8a7306690",
-            "evaluator_sha256": "afe8037dcd22e61926e161a92261a3d18150e395c51529bdd63f60910060dbf8",
+            "evaluator_sha256": "8b23b43df6fb5c18ed532ed1974d0511c9759ba641549644c93416e3ff59a3b8",
             "harness_sha256": "b85a86b929970af128072107a1e7aa6d2ee27ec04b515a991f5574b987c455da"
           },
           "results": [
@@ -338,7 +338,7 @@
           "certified_on": "2026-12-03",
           "checked_with": {
             "reference_sha256": "a314586daba21549440bccea5ec8da801faac23f1e8d0d4d8bb994d8a7306690",
-            "evaluator_sha256": "afe8037dcd22e61926e161a92261a3d18150e395c51529bdd63f60910060dbf8",
+            "evaluator_sha256": "8b23b43df6fb5c18ed532ed1974d0511c9759ba641549644c93416e3ff59a3b8",
             "harness_sha256": "b85a86b929970af128072107a1e7aa6d2ee27ec04b515a991f5574b987c455da"
           },
           "results": [

@@ -237,22 +237,31 @@ def test_a_maintainer_can_let_a_reviewed_change_to_the_evaluator_certify_with_it
     """A change to the evaluator or harness that changes a recorded count or candidate hash leaves the
     record failing its checks until it is certified again, so it has to certify in the same pull
     request. CI passes --evaluator-change once a maintainer has labelled the change evaluator-change.
-    The attempts are then listed, not refused, and the log still only grows."""
-    evaluator, harness = "the merged evaluator\n", "the merged harness\n"
-    merged = {"evaluator_sha256": hashlib.sha256(evaluator.encode()).hexdigest(),
-              "harness_sha256": hashlib.sha256(harness.encode()).hexdigest()}
+    Attempts made by the change's own evaluator are then listed, not refused; any other evaluator's
+    still are, and the log still only grows."""
+    def sha(text):
+        return hashlib.sha256(text.encode()).hexdigest()
+
+    evaluator, harness, reviewed = "the merged evaluator\n", "the merged harness\n", "the evaluator under review\n"
+    merged = {"evaluator_sha256": sha(evaluator), "harness_sha256": sha(harness)}
     attempt = json.dumps({"event": "attempt", **merged}) + "\n"
     log = _base_branch(tmp_path, monkeypatch, {record.LOG_PATH: attempt, record.EVALUATOR_PATH: evaluator,
                                                record.HARNESS_PATH: harness})
-    by_changed = json.dumps({"event": "attempt", **merged, "evaluator_sha256": "f" * 64}) + "\n"
-    log.write_text(attempt + by_changed, encoding="utf-8")
+    (record.REPO_ROOT / record.EVALUATOR_PATH).write_text(reviewed, encoding="utf-8")
+    by_reviewed = json.dumps({"event": "attempt", **merged, "evaluator_sha256": sha(reviewed)}) + "\n"
+    log.write_text(attempt + by_reviewed, encoding="utf-8")
     assert record._log_grows("HEAD") == 1
     assert "evaluator-change" in capsys.readouterr().out  # the refusal says how a reviewed change gets through
     assert record._log_grows("HEAD", evaluator_change=True) == 0
     allowed = capsys.readouterr().out
-    assert "it only grew" in allowed and "line 2 of the attempts log was not made by the base branch's evaluator" \
-        in allowed, allowed
-    log.write_text(by_changed + by_changed, encoding="utf-8")
+    assert "it only grew" in allowed and sha(reviewed) in allowed and \
+        "line 2 of the attempts log was not made by the base branch's evaluator" in allowed, allowed
+    by_another = json.dumps({"event": "attempt", **merged, "evaluator_sha256": "f" * 64}) + "\n"
+    log.write_text(attempt + by_reviewed + by_another, encoding="utf-8")
+    assert record._log_grows("HEAD", evaluator_change=True) == 1
+    assert "line 3 of the attempts log was made by neither the base branch's evaluator nor this change's" \
+        in capsys.readouterr().out
+    log.write_text(by_reviewed + by_reviewed, encoding="utf-8")
     assert record._log_grows("HEAD", evaluator_change=True) == 1
     assert "line 1 of the attempts log was rewritten" in capsys.readouterr().out
 
@@ -327,8 +336,10 @@ def test_the_log_check_runs_against_a_commit_and_refuses_one_it_cannot_find():
 
 @pytest.mark.skipif(sys.platform == "win32" or shutil.which("bash") is None, reason="the CI step is a bash script")
 def test_ci_passes_the_evaluator_change_flag_only_for_a_labelled_pull_request(tmp_path):
-    """The step in ci-cd.yml, run with stand-ins for git, gh and python. Only the label, read when the
-    step runs, adds --evaluator-change, and labels that cannot be read count as none."""
+    """The step in ci-cd.yml, run with stand-ins for git, gh and python, under the runner's default
+    shell and under `shell: bash`. Only the label itself, read when the step runs, adds
+    --evaluator-change; a label that merely contains its name does not, and labels that cannot be read
+    count as none."""
     workflow = yaml.safe_load((REPO_ROOT / ".github" / "workflows" / "ci-cd.yml").read_text(encoding="utf-8"))
     step = next(step for step in workflow["jobs"]["build-and-test"]["steps"]
                 if step.get("name") == "Attempts log only grows")
@@ -341,16 +352,20 @@ def test_ci_passes_the_evaluator_change_flag_only_for_a_labelled_pull_request(tm
 
     stand_in("git", "exit 0")
     stand_in("python", 'echo "$*" >> "$CALLS"')
+    label = record.EVALUATOR_CHANGE_LABEL
+    shells = (("bash", "-e"), ("bash", "--noprofile", "--norc", "-eo", "pipefail"))
     called = {}
-    for case, gh in {"labelled": f"printf 'bug\\n{record.EVALUATOR_CHANGE_LABEL}\\n'", "unlabelled": "printf 'bug\\n'",
-                     "unreadable": "echo 'HTTP 403' >&2; exit 1"}.items():
-        stand_in("gh", gh)
-        calls = tmp_path / f"{case}.txt"
-        environment = {**os.environ, "PATH": f"{stand_ins}{os.pathsep}{os.environ['PATH']}", "CALLS": str(calls),
-                       "BASE_REF": "main", "GH_TOKEN": "unused", "LABELS": "repos/o/r/issues/1/labels"}
-        ran = subprocess.run(["bash", "--noprofile", "--norc", "-eo", "pipefail", "-c", step["run"]], env=environment,
-                             capture_output=True, text=True)
-        assert ran.returncode == 0, ran.stdout + ran.stderr
-        called[case] = calls.read_text(encoding="utf-8").strip()
+    for shell in shells:
+        for case, gh in {"labelled": f"printf 'bug\\n{label}\\n'",
+                         "unlabelled": f"printf 'bug\\nnot-{label}\\n{label}-pending\\n'",
+                         "unreadable": "echo 'HTTP 403' >&2; exit 1"}.items():
+            stand_in("gh", gh)
+            calls = tmp_path / f"{case}-{len(shell)}.txt"
+            environment = {**os.environ, "PATH": f"{stand_ins}{os.pathsep}{os.environ['PATH']}", "CALLS": str(calls),
+                           "BASE_REF": "main", "GH_TOKEN": "unused", "LABELS": "repos/o/r/issues/1/labels"}
+            ran = subprocess.run([*shell, "-c", step["run"]], env=environment, capture_output=True, text=True)
+            assert ran.returncode == 0, ran.stdout + ran.stderr
+            called[case, shell] = calls.read_text(encoding="utf-8").strip()
     strict = "-m tooling.kernel_opt.record log-grows --base FETCH_HEAD"
-    assert called == {"labelled": f"{strict} --evaluator-change", "unlabelled": strict, "unreadable": strict}, called
+    assert called == {(case, shell): f"{strict} --evaluator-change" if case == "labelled" else strict
+                      for case in ("labelled", "unlabelled", "unreadable") for shell in shells}, called

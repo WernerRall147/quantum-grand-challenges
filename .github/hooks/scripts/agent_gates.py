@@ -558,16 +558,40 @@ def deny_reason(command: str, cwd: str | Path | None, protects: Protected | None
 
 
 DEPLOY_WORKFLOW = re.compile(r"deploy", re.I)
+# A maintainer's sign-off on a change to the kernel evaluator (tooling/kernel_opt/record.py).
+EVALUATOR_CHANGE = "evaluator-change"
+
+
+def adds_evaluator_change(toks: list[str], joined: str) -> bool:
+    """Whether a gh command puts the evaluator-change label on an issue or pull request. Removing it,
+    listing by it, reading labels and creating the label are left alone."""
+    if re.search(r"\b(pr|issue) (edit|create)\b", joined):
+        for index, token in enumerate(toks):
+            option, _, attached = token.partition("=")
+            if option in ("--add-label", "--label", "-l"):
+                value = attached or (toks[index + 1] if index + 1 < len(toks) else "")
+                if EVALUATOR_CHANGE in (label.strip() for label in value.split(",")):
+                    return True
+    if not any(re.search(r"issues/\d+/labels/?$", t) for t in toks):
+        return False
+    method = next((toks[i + 1].upper() for i, t in enumerate(toks[:-1]) if t in ("-X", "--method")),
+                  next((t.partition("=")[2].upper() for t in toks if t.startswith("--method=")), None))
+    fields = any(t.split("=")[0] in ("-f", "-F", "--field", "--raw-field", "--input") for t in toks)
+    return (method in ("POST", "PUT") or (method is None and fields)) and any(EVALUATOR_CHANGE in t for t in toks)
 
 
 def github_problem(toks: list[str]) -> str | None:
-    """The human gates: a person merges, and merges (not agents) trigger deploys."""
+    """The human gates: a person merges, merges (not agents) trigger deploys, and a maintainer signs
+    off a change to the kernel evaluator."""
     if "gh" not in verbs(toks) and "gh.exe" not in verbs(toks):
         return None
     words = [t for t in toks if not t.startswith("-")]
     joined = " ".join(words)
     if re.search(r"\bpr merge\b", joined) or any(re.search(r"pulls/\d+/merge", t) for t in toks):
         return "a person merges pull requests here; leave it ready for review instead"
+    if adds_evaluator_change(toks, joined):
+        return (f"a maintainer adds the {EVALUATOR_CHANGE} label, having reviewed the change to the kernel "
+                f"evaluator; leave it for them")
     dispatches = any(re.search(r"actions/workflows/[^/]*deploy[^/]*/dispatches", t, re.I) for t in toks)
     if dispatches or (re.search(r"\bworkflow run\b", joined) and any(DEPLOY_WORKFLOW.search(t) for t in words)):
         return "deploys follow merges to main, not agent sessions (AGENTS.md, rule 7)"

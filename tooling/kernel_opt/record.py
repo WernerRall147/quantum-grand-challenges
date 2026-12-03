@@ -25,7 +25,8 @@ certification. `log-grows` fails if the attempts log lost or changed a line sinc
 commit, or if an attempt added since was made by an evaluator or harness other than the ones at
 that commit, so that no change certifies with an evaluator it changes itself. A change that has to,
 because it changes a recorded count or candidate hash, passes with `--evaluator-change`, which CI
-adds once a maintainer has reviewed the change and labelled the pull request evaluator-change; the
+adds once a maintainer has reviewed the change and labelled the pull request evaluator-change: then
+attempts made by the change's own evaluator and harness pass too, listed with their hashes, and the
 log must still only grow. CI runs it against the branch a pull request merges into.
 """
 
@@ -62,6 +63,8 @@ ATTEMPTS = ESTIMATES / "certified-kernels-attempts.jsonl"
 # points, so moving the log cannot make it look new.
 LOG_PATH = "docs/estimates/certified-kernels-attempts.jsonl"
 EVALUATOR_PATH, HARNESS_PATH = "tooling/kernel_opt/evaluate.py", "tooling/verify_reversible.py"
+# Which file each logged hash is of.
+SOURCES = {"evaluator_sha256": EVALUATOR_PATH, "harness_sha256": HARNESS_PATH}
 # The pull-request label with which a maintainer lets a reviewed change to the evaluator or harness
 # certify with it; CI reads it and passes `log-grows --evaluator-change`.
 EVALUATOR_CHANGE_LABEL = "evaluator-change"
@@ -448,20 +451,25 @@ def log_problems(base: str, current: str) -> list[str]:
     return found
 
 
-def unmerged_attempts(base: str, current: str, provenance: Mapping[str, str | None]) -> list[str]:
-    """Every attempt that `current` appends to `base` and that the evaluator and harness whose SHA-256
-    `provenance` holds, those of the branch the change merges into, did not make; so that no change
-    certifies with an evaluator it changes itself. None, for a file that branch lacks where it is
-    looked for, matches no attempt."""
+def _appended_attempts(base: str, current: str) -> Iterator[tuple[int, Mapping[str, Any]]]:
+    """Each attempt that `current` appends to `base`, with its line number."""
     before, after = _log_lines(base), _log_lines(current)
-    found = []
     for number, line in enumerate(after[len(before):], len(before) + 1):
         try:
             appended = json.loads(line)
         except ValueError:
             continue  # log_problems reports it
-        if not isinstance(appended, dict) or appended.get("event") != "attempt":
-            continue
+        if isinstance(appended, dict) and appended.get("event") == "attempt":
+            yield number, appended
+
+
+def unmerged_attempts(base: str, current: str, provenance: Mapping[str, str | None]) -> list[str]:
+    """Every attempt that `current` appends to `base` and that the evaluator and harness whose SHA-256
+    `provenance` holds, those of the branch the change merges into, did not make; so that no change
+    certifies with an evaluator it changes itself. None, for a file that branch lacks where it is
+    looked for, matches no attempt."""
+    found = []
+    for number, appended in _appended_attempts(base, current):
         for key, expected in provenance.items():
             name = key.removesuffix("_sha256")
             if expected is None:
@@ -469,6 +477,20 @@ def unmerged_attempts(base: str, current: str, provenance: Mapping[str, str | No
                              f"to compare it with")
             elif appended.get(key) != expected:
                 found.append(f"line {number} of the attempts log was not made by the base branch's {name}")
+    return found
+
+
+def unreviewed_attempts(base: str, current: str, provenance: Mapping[str, str | None],
+                        reviewed: Mapping[str, str | None]) -> list[str]:
+    """Every attempt that `current` appends to `base` and that neither the base branch's evaluator and
+    harness, `provenance`, nor the change's own, `reviewed`, made: the evaluator-change label lets
+    through only the evaluator under review."""
+    found = []
+    for number, appended in _appended_attempts(base, current):
+        for key in provenance:
+            if appended.get(key) not in {provenance[key], reviewed.get(key)} - {None}:
+                found.append(f"line {number} of the attempts log was made by neither the base branch's "
+                             f"{key.removesuffix('_sha256')} nor this change's")
     return found
 
 
@@ -550,10 +572,11 @@ def render_markdown(record: Mapping[str, Any]) -> str:
         "allocated back in |0>. A *sampled* check states its guarantee: with confidence 1 - delta, the failure",
         "probability under the uniform test distribution is at most epsilon. Every held-out attempt, passed or",
         "failed, is in [`certified-kernels-attempts.jsonl`](certified-kernels-attempts.jsonl), which only grows,",
-        "and CI requires each attempt a change adds to have been made by the evaluator already merged, unless",
-        f"a maintainer has reviewed a change to the evaluator and labelled it `{EVALUATOR_CHANGE_LABEL}`. A",
-        "candidate gets one attempt, except that an exhaustive check that passed, which draws nothing, may be",
-        "repeated, as when a kernel is certified again under a new evaluator.",
+        "and CI requires each attempt a change adds to have been made by the evaluator already merged or,",
+        f"once a maintainer has reviewed a change to the evaluator and labelled it `{EVALUATOR_CHANGE_LABEL}`, by",
+        "the evaluator that change merges. A candidate gets one attempt, except that an exhaustive check",
+        "that passed, which draws nothing, may be repeated, as when a kernel is certified again under a new",
+        "evaluator.",
     ]
     for task in record["tasks"]:
         lines += _render_task(task)
@@ -687,8 +710,9 @@ def _log_grows(base: str, evaluator_change: bool = False) -> int:
     """Compare the attempts log with its version at the commit `base`, and every attempt appended
     since with the evaluator and harness there. A missing commit is an error, not an empty log, so a
     mistyped ref cannot pass. A base without a log yet is exempt from the second check: the change
-    that starts the log is reviewed together with the evaluator that made its first attempts. So is a
-    change a maintainer has reviewed and labelled, with `evaluator_change`; the log must still grow."""
+    that starts the log is reviewed together with the evaluator that made its first attempts. With
+    `evaluator_change`, for a change a maintainer has reviewed and labelled, attempts made by the
+    change's own evaluator and harness pass too, listed with their hashes; the log must still grow."""
     def git(*arguments: str) -> subprocess.CompletedProcess:
         return subprocess.run(["git", *arguments], cwd=REPO_ROOT, capture_output=True, text=True, encoding="utf-8")
 
@@ -707,15 +731,25 @@ def _log_grows(base: str, evaluator_change: bool = False) -> int:
     after = current.read_text(encoding="utf-8") if current.exists() else ""
     provenance = None
     if before.strip():
-        sources = {"evaluator_sha256": at_base(EVALUATOR_PATH), "harness_sha256": at_base(HARNESS_PATH)}
         provenance = {key: None if text is None else
                       hashlib.sha256(text.replace("\r\n", "\n").encode("utf-8")).hexdigest()
-                      for key, text in sources.items()}
+                      for key, text in ((key, at_base(path)) for key, path in SOURCES.items())}
     problems = log_problems(before, after)
     unmerged = unmerged_attempts(before, after, provenance) if provenance and not problems else []
+    reviewed = {key: text_sha256(REPO_ROOT / path) if (REPO_ROOT / path).is_file() else None
+                for key, path in SOURCES.items()}
+    stray = unreviewed_attempts(before, after, provenance, reviewed) if unmerged and evaluator_change else []
+    hashes = ", ".join(f"{key.removesuffix('_sha256')} {value}" for key, value in reviewed.items())
     counts = (len(_log_lines(before)), len(_log_lines(after)))
-    if problems or (unmerged and not evaluator_change):
-        print("\n".join(problems or unmerged + [
+    if problems:
+        print("\n".join(problems))
+        return 1
+    if stray:
+        print("\n".join(stray + [f"The {EVALUATOR_CHANGE_LABEL} label lets through only attempts made by the "
+                                 f"evaluator and harness this change merges: {hashes}."]))
+        return 1
+    if unmerged and not evaluator_change:
+        print("\n".join(unmerged + [
             f"Certify with the evaluator and harness already merged. A change to them that changes a recorded "
             f"count or candidate hash has to certify again in the same pull request: a maintainer who has "
             f"reviewed it labels the pull request {EVALUATOR_CHANGE_LABEL} and runs this check again, which "
@@ -724,8 +758,8 @@ def _log_grows(base: str, evaluator_change: bool = False) -> int:
     print(f"{LOG_PATH}: {counts[0]} lines at {base}, {counts[1]} now; it only grew"
           + ("" if provenance else ", and the base had no log, so its first attempts are reviewed here"))
     if unmerged:
-        print(f"Allowed by the {EVALUATOR_CHANGE_LABEL} label, for review with the change to the evaluator or "
-              f"harness:\n" + "\n".join(unmerged))
+        print(f"Allowed by the {EVALUATOR_CHANGE_LABEL} label, made by this change's {hashes}, for review with "
+              f"it:\n" + "\n".join(unmerged))
     return 0
 
 

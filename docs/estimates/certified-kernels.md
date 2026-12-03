@@ -16,10 +16,11 @@ so an operation that is right on every basis state is right on every superpositi
 allocated back in |0>. A *sampled* check states its guarantee: with confidence 1 - delta, the failure
 probability under the uniform test distribution is at most epsilon. Every held-out attempt, passed or
 failed, is in [`certified-kernels-attempts.jsonl`](certified-kernels-attempts.jsonl), which only grows,
-and CI requires each attempt a change adds to have been made by the evaluator already merged, unless
-a maintainer has reviewed a change to the evaluator and labelled it `evaluator-change`. A
-candidate gets one attempt, except that an exhaustive check that passed, which draws nothing, may be
-repeated, as when a kernel is certified again under a new evaluator.
+and CI requires each attempt a change adds to have been made by the evaluator already merged or,
+once a maintainer has reviewed a change to the evaluator and labelled it `evaluator-change`, by
+the evaluator that change merges. A candidate gets one attempt, except that an exhaustive check
+that passed, which draws nothing, may be repeated, as when a kernel is certified again under a new
+evaluator.
 
 ## Controlled increment mod 2^n
 

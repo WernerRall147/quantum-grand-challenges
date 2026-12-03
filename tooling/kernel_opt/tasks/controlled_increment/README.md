@@ -61,6 +61,9 @@ with it. The exception is a change that alters a recorded count or candidate has
 its checks until its entries are certified again, so it certifies them again in the same pull
 request, one `certify` at a time, each listing the entries still to do. A maintainer reviews the
 change to the evaluator or harness, adds the label `evaluator-change` to the pull request
-(`gh label create evaluator-change` makes it the first time) and runs the CI job again, which then
-lists those attempts instead of refusing them. The log must still only grow. The OpenEvolve adapter
-that proposes candidates is in [`tooling/kernel_opt/openevolve`](../../openevolve/README.md).
+(`gh label create evaluator-change` makes it the first time) and runs the CI job again. CI then
+accepts attempts made by the evaluator and harness that pull request merges, lists them with their
+hashes, and still refuses any other evaluator's; the log must still only grow. Agents do not add the
+label (`AGENTS.md`, rule 7). CI reads it whenever the job runs, not for one commit, so remove it if
+the evaluator changes again after the review. The OpenEvolve adapter that proposes candidates is in
+[`tooling/kernel_opt/openevolve`](../../openevolve/README.md).

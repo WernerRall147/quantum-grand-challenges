@@ -97,7 +97,9 @@ Measured on a developer laptop; CI runners have been somewhat faster.
    `.github/hooks/agent-gates.json` denies these.
 7. **Deploys follow merges, not agents.** Merging to `main` deploys the website and, for files the
    image ships, the API. Do not run deploy workflows from an agent session, and do not merge pull
-   requests: a person does. The hook denies `gh pr merge` and dispatching a deploy workflow.
+   requests: a person does. The hook denies `gh pr merge` and dispatching a deploy workflow. Nor
+   add the `evaluator-change` label, a maintainer's sign-off on a change to the kernel evaluator
+   (`tooling/kernel_opt/tasks/controlled_increment/README.md`); the hook denies adding it with `gh`.
    Never commit secrets.
 8. **Style.** Plain language, no em dashes, comments only where code needs explaining.
 

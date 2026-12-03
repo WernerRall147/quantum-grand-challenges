@@ -19,6 +19,7 @@ from __future__ import annotations
 import copy
 import json
 import os
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -30,10 +31,12 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO_ROOT))
 
 from tooling.kernel_opt import record  # noqa: E402
+from tooling.kernel_opt.task import Task  # noqa: E402
 
 RECORD = json.loads(record.RESULTS.read_text(encoding="utf-8"))
 ATTEMPTS = record.read_attempts()
 LADDER, OURS = "clean-ancilla-ladder", "problem-18-increment-site"
+TASK_REFERENCE = REPO_ROOT / "tooling" / "kernel_opt" / "tasks" / "controlled_increment" / "reference.py"
 
 
 def entry(document: dict, entry_id: str) -> dict:
@@ -187,6 +190,45 @@ def test_the_attempts_log_only_grows():
     assert "line 2 of the attempts log was rewritten" in record.log_problems(base, base.replace('"n": 1', '"n": 9'))[0]
     assert "lost 1 line:" in record.log_problems(base, "".join(base.splitlines(True)[:2]))[0]
     assert "not a JSON object" in record.log_problems(base, base + "[1, 2]\n")[0]
+
+
+def test_an_attempt_added_must_be_made_by_the_evaluator_already_merged():
+    """Otherwise one change could alter the evaluator and certify with it, and every automated check,
+    which runs the changed evaluator, would agree."""
+    merged = {"evaluator_sha256": "e" * 64, "harness_sha256": "h" * 64}
+    base = json.dumps({"event": "attempt", **merged}) + "\n"
+    by_merged = json.dumps({"event": "attempt", **merged}) + "\n" + json.dumps({"event": "result"}) + "\n"
+    by_changed = json.dumps({"event": "attempt", **merged, "evaluator_sha256": "f" * 64}) + "\n"
+    assert record.log_problems(base, base + by_merged, merged) == []
+    found = record.log_problems(base, base + by_changed, merged)
+    assert len(found) == 1 and "not made by the base branch's evaluator" in found[0], found
+
+
+def test_a_kernel_certified_again_carries_the_provenance_of_its_latest_attempt(tmp_path):
+    """A passed exhaustive check may be repeated, as when a kernel is certified again under a new
+    evaluator. The entry must then carry what that attempt logged, not what the first did, which here,
+    like the log's first lines, predates the evaluator and harness fields. A small copy of the task,
+    at n = 2 and 3, keeps it quick."""
+    folder = tmp_path / "small_increment"
+    folder.mkdir()
+    shutil.copyfile(TASK_REFERENCE, folder / "reference.py")
+    data = {**json.loads((REPO_ROOT / "tooling" / "kernel_opt" / "tasks" / "controlled_increment" / "task.json")
+                         .read_text(encoding="utf-8")),
+            "id": "small-increment", "widths": {"checked": [2], "target": 3}, "baselines": []}
+    task = Task(folder, data)
+    ladder = REPO_ROOT / entry(RECORD, LADDER)["project"]
+    log = tmp_path / "attempts.jsonl"
+    first = record.certify_entry(task, "ladder", "candidate", "the ladder", ladder, entry(RECORD, LADDER)["operation"],
+                                 log=log)
+    lines = [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines()]
+    for line in lines:
+        line.pop("evaluator_sha256", None), line.pop("harness_sha256", None)
+    log.write_text("".join(json.dumps(line) + "\n" for line in lines), encoding="utf-8")
+    again = record.certify_entry(task, "ladder", "candidate", "the ladder", ladder, entry(RECORD, LADDER)["operation"],
+                                 log=log)
+    assert again["checked_with"] == first["checked_with"] and set(again["checked_with"]) == set(record.PROVENANCE)
+    assert [result["candidate"] for result in again["results"]] == [result["candidate"] for result in first["results"]]
+    assert len(log.read_text(encoding="utf-8").splitlines()) == 8  # two passed attempts at each of two widths
 
 
 def test_the_log_check_runs_against_a_commit_and_refuses_one_it_cannot_find():

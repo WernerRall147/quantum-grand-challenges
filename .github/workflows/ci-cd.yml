@@ -83,12 +83,14 @@ jobs:
         run: python tooling/ci_validate_schema.py
       - name: Attempts log only grows
         # A held-out attempt is never removed or rewritten: deleting a failed one would let its
-        # candidate be certified again (tooling/kernel_opt/record.py).
+        # candidate be certified again (tooling/kernel_opt/record.py). --refmap= leaves the base in
+        # FETCH_HEAD only: creating origin/main here would change what the agent-gates tests below
+        # compare with.
         if: github.event_name == 'pull_request'
         env:
           BASE_REF: ${{ github.base_ref }}
         run: |
-          git fetch --no-tags --depth=1 origin "$BASE_REF"
+          git fetch --no-tags --depth=1 --refmap= origin "$BASE_REF"
           python -m tooling.kernel_opt.record log-grows --base FETCH_HEAD
       - name: Run pytest baseline and QAE risk tests
         run: pytest test_baselines.py problems/archived/03_qae_risk/python/test_analyze_parser.py --tb=short -q

@@ -502,6 +502,7 @@
   "tooling/kernel_opt/task.py": [
     "tooling/kernel_opt/openevolve/evaluator.py",
     "tooling/kernel_opt/record.py",
+    "tooling/test_certified_kernels.py",
     "tooling/test_kernel_opt_openevolve.py",
     "tooling/test_kernel_tasks.py"
   ],

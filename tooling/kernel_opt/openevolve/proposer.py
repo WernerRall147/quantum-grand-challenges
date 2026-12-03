@@ -45,10 +45,15 @@ class ProposerCanRead(RuntimeError):
 
 def mcp_servers(folder: str | Path, run: Callable = subprocess.run) -> list[str]:
     """Every MCP server the CLI would load in `folder`, from `copilot mcp list --json`, which reads
-    configuration and calls no model."""
+    configuration and calls no model. Output without its `mcpServers` object is refused rather than
+    read as no servers, which would leave the operator's servers on."""
     listed = run(["copilot", "mcp", "list", "--json"], cwd=folder, capture_output=True, text=True,
                  encoding="utf-8", timeout=120, check=True)
-    return sorted(json.loads(listed.stdout).get("mcpServers") or {})
+    servers = json.loads(listed.stdout).get("mcpServers")
+    if not isinstance(servers, dict):
+        raise ValueError("`copilot mcp list --json` printed no mcpServers object, so the MCP servers to deny are "
+                         "unknown. The pilot does not run.")
+    return sorted(servers)
 
 
 def isolated_command(command: list[str], servers: list[str] | tuple[str, ...] = ()) -> list[str]:

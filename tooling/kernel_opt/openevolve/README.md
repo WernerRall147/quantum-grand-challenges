@@ -113,7 +113,8 @@ prints.
 3. Certify it, once:
    `python -m tooling.kernel_opt.record certify --task controlled_increment --candidate tooling/kernel_opt/tasks/controlled_increment/candidates/<id> --id <id> --label "<what it is>"`.
    The held-out check tests every input at every width, and a failed attempt bars those sources
-   for good.
+   for good. Certify with the evaluator already on `main`: CI refuses attempts made by an
+   evaluator or harness that the same pull request changes.
 4. Open a pull request with the record, the attempts log and a pilot report: iterations run, AI
    credits used (from the billing page), the model setting, the best T x Q, and the held-out
    result. Whether a result reaches the paper or the site is a person's decision, under

@@ -6,7 +6,7 @@
     "python": 272,
     "qsharp": 58,
     "ts": 16,
-    "edges": 314,
+    "edges": 315,
     "roots": 328,
     "reachable": 371
   },
@@ -1342,6 +1342,10 @@
     [
       "tooling/test_certified_kernels.py",
       "tooling/kernel_opt/record.py"
+    ],
+    [
+      "tooling/test_certified_kernels.py",
+      "tooling/kernel_opt/task.py"
     ],
     [
       "tooling/test_decision_model.py",

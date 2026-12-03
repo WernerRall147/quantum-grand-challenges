@@ -20,7 +20,9 @@ has already passed the loop. An entry is recorded only if every width passed, an
 entry with the same id. `render` copies the task's description, labels and attributions from
 task.json into the record and regenerates the Markdown; it never changes a count or a
 certification. `log-grows` fails if the attempts log lost or changed a line since the given
-commit; CI runs it against the branch a pull request merges into.
+commit, or if an attempt added since was made by an evaluator or harness other than the ones at
+that commit: a change to the evaluator merges before anything is certified with it. CI runs it
+against the branch a pull request merges into.
 """
 
 from __future__ import annotations
@@ -52,6 +54,10 @@ RESULTS = ESTIMATES / "certified-kernels.json"
 MARKDOWN = ESTIMATES / "certified-kernels.md"
 SCHEMA = ESTIMATES / "certified-kernels.schema.json"
 ATTEMPTS = ESTIMATES / "certified-kernels-attempts.jsonl"
+# Where the attempts log lives on every branch. `log-grows` reads it there, wherever ATTEMPTS
+# points, so moving the log cannot make it look new.
+LOG_PATH = "docs/estimates/certified-kernels-attempts.jsonl"
+EVALUATOR_PATH, HARNESS_PATH = "tooling/kernel_opt/evaluate.py", "tooling/verify_reversible.py"
 # What a held-out attempt logs about the files that ran it, and the record copies.
 PROVENANCE = ("reference_sha256", "evaluator_sha256", "harness_sha256")
 
@@ -109,7 +115,8 @@ def certify_entry(task: Task, entry_id: str, role: str, label: str, project: Pat
         evaluation = kernel_evaluate.certify(project, task.spec(operation, width), log, timeout=timeout)
         if not evaluation.accepted:
             raise NotCertified(f"{entry_id} failed its held-out check at n = {width}: {evaluation.reason}")
-        attempt = _records_for(read_attempts(log), task.id, evaluation.candidate)[0]
+        attempt = [record for record in _records_for(read_attempts(log), task.id, evaluation.candidate)
+                   if record.get("event") == "attempt"][-1]  # the one just made: earlier ones may predate fields
         checked_with, qdk = {key: attempt[key] for key in PROVENANCE}, evaluation.qdk
         results.append(_result(width, evaluation))
     return {
@@ -394,9 +401,11 @@ def _records_for(attempts: list[Any], task_id: str, candidate: str) -> list[Mapp
             if isinstance(record, dict) and (record.get("task"), record.get("candidate")) == (task_id, candidate)]
 
 
-def log_problems(base: str, current: str) -> list[str]:
+def log_problems(base: str, current: str, provenance: Mapping[str, str] | None = None) -> list[str]:
     """What is wrong with the attempts log `current`, given `base`, the log on the branch it merges
-    into. The log only grows: a removed or rewritten attempt could free a barred candidate."""
+    into. The log only grows: a removed or rewritten attempt could free a barred candidate. With
+    `provenance`, the SHA-256 of the base's evaluator and harness, every attempt appended must have
+    been made by them, so that no change certifies with an evaluator it changes itself."""
     before = [line for line in base.splitlines() if line.strip()]
     after = [line for line in current.splitlines() if line.strip()]
     for number, (old, new) in enumerate(zip(before, after), 1):
@@ -408,10 +417,18 @@ def log_problems(base: str, current: str) -> list[str]:
     found = []
     for number, line in enumerate(after[len(before):], len(before) + 1):
         try:
-            if not isinstance(json.loads(line), dict):
+            appended = json.loads(line)
+            if not isinstance(appended, dict):
                 raise ValueError("not an object")
         except ValueError as error:
             found.append(f"line {number} of the attempts log is not a JSON object: {error}")
+            continue
+        if provenance and appended.get("event") == "attempt":
+            for key, expected in provenance.items():
+                if appended.get(key) != expected:
+                    found.append(f"line {number} of the attempts log was not made by the base branch's "
+                                 f"{key.removesuffix('_sha256')}: merge a change to the evaluator before "
+                                 f"certifying with it")
     return found
 
 
@@ -492,8 +509,9 @@ def render_markdown(record: Mapping[str, Any]) -> str:
         "*Exhaustive* means every value of the input registers was checked, with every qubit the operation",
         "allocated back in |0>. A *sampled* check states its guarantee: with confidence 1 - delta, the failure",
         "probability under the uniform test distribution is at most epsilon. Every held-out attempt, passed or",
-        "failed, is in [`certified-kernels-attempts.jsonl`](certified-kernels-attempts.jsonl), which only grows.",
-        "A candidate gets one, except that an exhaustive check that passed, which draws nothing, may be",
+        "failed, is in [`certified-kernels-attempts.jsonl`](certified-kernels-attempts.jsonl), which only grows,",
+        "and CI requires each attempt a change adds to have been made by the evaluator already merged. A",
+        "candidate gets one attempt, except that an exhaustive check that passed, which draws nothing, may be",
         "repeated, as when a kernel is certified again under a new evaluator.",
     ]
     for task in record["tasks"]:
@@ -620,21 +638,36 @@ def main(argv: list[str] | None = None) -> int:
 
 
 def _log_grows(base: str) -> int:
-    """Compare the attempts log with its version at the commit `base`; a missing commit is an error,
-    not an empty log, so a mistyped ref cannot pass."""
+    """Compare the attempts log with its version at the commit `base`, and every attempt appended
+    since with the evaluator and harness there. A missing commit is an error, not an empty log, so a
+    mistyped ref cannot pass. A base without a log yet is the one exemption: the change that starts
+    the log is reviewed together with the evaluator that made its first attempts."""
     def git(*arguments: str) -> subprocess.CompletedProcess:
         return subprocess.run(["git", *arguments], cwd=REPO_ROOT, capture_output=True, text=True, encoding="utf-8")
 
     if git("rev-parse", "--verify", "--quiet", f"{base}^{{commit}}").returncode != 0:
         print(f"{base} is not a commit here; fetch it first")
         return 2
-    path = relative(ATTEMPTS)
-    before = git("show", f"{base}:{path}").stdout if git("cat-file", "-e", f"{base}:{path}").returncode == 0 else ""
-    after = ATTEMPTS.read_text(encoding="utf-8") if ATTEMPTS.exists() else ""
-    problems = log_problems(before, after)
+    if relative(ATTEMPTS) != LOG_PATH:
+        print(f"the attempts log must stay at {LOG_PATH}, not {relative(ATTEMPTS)}")
+        return 1
+
+    def at_base(path: str) -> str | None:
+        return git("show", f"{base}:{path}").stdout if git("cat-file", "-e", f"{base}:{path}").returncode == 0 else None
+
+    before = at_base(LOG_PATH) or ""
+    current = REPO_ROOT / LOG_PATH
+    after = current.read_text(encoding="utf-8") if current.exists() else ""
+    provenance = None
+    if before.strip():
+        sources = {"evaluator_sha256": at_base(EVALUATOR_PATH), "harness_sha256": at_base(HARNESS_PATH)}
+        provenance = {key: hashlib.sha256(text.replace("\r\n", "\n").encode("utf-8")).hexdigest()
+                      for key, text in sources.items() if text is not None}
+    problems = log_problems(before, after, provenance)
     counts = (len([line for line in before.splitlines() if line.strip()]),
               len([line for line in after.splitlines() if line.strip()]))
-    print("\n".join(problems) or f"{path}: {counts[0]} lines at {base}, {counts[1]} now; it only grew")
+    print("\n".join(problems) or f"{LOG_PATH}: {counts[0]} lines at {base}, {counts[1]} now; it only grew"
+          + ("" if provenance else ", and the base had no log, so its first attempts are reviewed here"))
     return 1 if problems else 0
 
 

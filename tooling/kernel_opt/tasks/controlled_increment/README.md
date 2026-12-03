@@ -52,7 +52,10 @@ python -m tooling.kernel_opt.record certify --task controlled_increment \
     --candidate tooling/kernel_opt/tasks/controlled_increment/candidates/<id> --id <id> --label "<what it is>"
 ```
 
-`certify` runs the held-out check at every width. A candidate gets one attempt per width, logged
-before it runs, and a failed or interrupted attempt bars those sources for good, so certify only a
-candidate that has passed the loop. An edited candidate is a new one. The OpenEvolve adapter that
-proposes candidates is in [`tooling/kernel_opt/openevolve`](../../openevolve/README.md).
+`certify` runs the held-out check at every width. A sampled check is one attempt per candidate,
+logged before it runs, and a failed or interrupted attempt bars those sources for good, so certify
+only a candidate that has passed the loop; an exhaustive check that passed may be repeated. An
+edited candidate is a new one. The attempts log only grows, and CI refuses attempts made by an
+evaluator or harness that the same pull request changes, so merge such a change first. The
+OpenEvolve adapter that proposes candidates is in
+[`tooling/kernel_opt/openevolve`](../../openevolve/README.md).

@@ -179,7 +179,8 @@ def test_the_proposer_runs_with_its_tools_and_mcp_servers_denied():
 
 
 def test_the_mcp_servers_are_the_ones_the_cli_lists(tmp_path):
-    """`copilot mcp list --json`, as CLI 1.0.112 prints it, with a user server and a built-in one."""
+    """`copilot mcp list --json`, as CLI 1.0.112 prints it, with a user server and a built-in one.
+    Output without its mcpServers object is refused, not read as no servers."""
     listed = '{"mcpServers": {"demo-server": {"source": "user"}, "github-mcp-server": {"source": "builtin"}}}'
     calls = []
 
@@ -189,6 +190,9 @@ def test_the_mcp_servers_are_the_ones_the_cli_lists(tmp_path):
 
     assert proposer.mcp_servers(tmp_path, run=run) == ["demo-server", "github-mcp-server"]
     assert calls == [(["copilot", "mcp", "list", "--json"], tmp_path)]
+    for other in ('{"user": {"demo-server": {}}}', '{"mcpServers": ["demo-server"]}'):
+        with pytest.raises(ValueError, match="no mcpServers object"):
+            proposer.mcp_servers(tmp_path, run=lambda command, **kwargs: types.SimpleNamespace(stdout=other))
 
 
 @pytest.mark.parametrize("answer, passes", [

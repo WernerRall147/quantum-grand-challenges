@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import os
 import re
 import sys
@@ -181,6 +182,8 @@ def print_report(report: Report, max_overclaim: float, label: str = "") -> None:
     if label:
         print(f"\n== {label} ==")
     print(f"scored: {report.scored}   not available: {report.missing}\n")
+    if not report.scored:
+        return
     print(f"{'':14}{'->STRONG':>10}{'->WEAK':>9}{'->INDET':>9}")
     for expected in (STRONG, WEAK):
         row = [report.matrix[(expected, got)] for got in (STRONG, WEAK, INDETERMINATE)]
@@ -201,13 +204,20 @@ def print_report(report: Report, max_overclaim: float, label: str = "") -> None:
             print(f"  {arxiv_id:<18} evidence: {evidence}")
 
 
+def probability(text: str) -> float:
+    value = float(text)
+    if not math.isfinite(value) or not 0.0 <= value <= 1.0:
+        raise argparse.ArgumentTypeError(f"{text} is not a probability between 0 and 1")
+    return value
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--max-overclaim", type=float, default=MAX_OVERCLAIM_RATE)
     parser.add_argument("--source", choices=("search", "arxiv"), default="search")
     parser.add_argument("--classifier", choices=("phrases", "decision"), default="phrases")
-    parser.add_argument("--min-confidence", type=float, default=None,
+    parser.add_argument("--min-confidence", type=probability, default=None,
                         help="decision classifier only: the threshold the exit code judges")
     parser.add_argument("--limit", type=int, default=None,
                         help="score only the first N labelled papers")

@@ -54,6 +54,11 @@ class TestAbstention:
     def test_indeterminate_choice_abstains_however_confident(self):
         assert to_classification(Decision(INDETERMINATE, 1.0), 0.0).speedup_class == INDETERMINATE
 
+    @pytest.mark.parametrize("bad", [float("nan"), float("inf"), 2, -0.1])
+    def test_a_confidence_that_is_not_a_probability_abstains(self, bad):
+        decision = read_choice(answer(STRONG, bad))
+        assert to_classification(decision, 0.9).speedup_class == INDETERMINATE
+
 
 class TestRequest:
     def test_sends_the_paper_and_exactly_the_three_classes(self):
@@ -93,3 +98,18 @@ class TestEvalExitCode:
 
     def test_the_same_answers_fail_at_a_lower_operating_threshold(self, monkeypatch, one_weak_paper_called_strong):
         assert self.run(monkeypatch, "--min-confidence", "0.5") == 1
+
+    @pytest.mark.parametrize("bad", ["nan", "90"])
+    def test_a_threshold_that_is_not_a_probability_is_rejected_before_any_call(self, monkeypatch, bad):
+        monkeypatch.setattr(decision_model, "transport_from_env",
+                            lambda: pytest.fail("reached the API with an invalid threshold"))
+        with pytest.raises(SystemExit):
+            self.run(monkeypatch, "--min-confidence", bad)
+
+    def test_nothing_scored_fails_instead_of_crashing(self, monkeypatch):
+        monkeypatch.setattr(eval_paper_classifier, "load_labelled", lambda: {"1": WEAK})
+        monkeypatch.setattr(eval_paper_classifier, "load_docs_from_arxiv",
+                            lambda ids: {i: {"title": "", "abstract": ""} for i in ids})
+        monkeypatch.setattr(decision_model, "transport_from_env",
+                            lambda: (lambda body: answer(STRONG, 0.99), "d"))
+        assert self.run(monkeypatch) == 1

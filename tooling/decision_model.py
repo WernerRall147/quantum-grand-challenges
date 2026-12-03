@@ -17,6 +17,7 @@ it abstains rather than decides.
 from __future__ import annotations
 
 import json
+import math
 import os
 import sys
 import urllib.error
@@ -107,7 +108,9 @@ def read_choice(payload: Any, question: str = QUESTION,
     if choice not in options:
         raise DecisionAPIError(f"model chose an option that was not offered: {choice!r}")
     confidence = answer.get("confidence")
-    if isinstance(confidence, bool) or not isinstance(confidence, (int, float)):
+    # A value that is not a probability is treated as missing, so the answer abstains.
+    if (isinstance(confidence, bool) or not isinstance(confidence, (int, float))
+            or not math.isfinite(confidence) or not 0.0 <= confidence <= 1.0):
         confidence = None
     return Decision(choice=choice, confidence=confidence, raw=answer)
 

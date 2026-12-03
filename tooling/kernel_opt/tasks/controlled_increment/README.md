@@ -37,7 +37,9 @@ construction matters, and says so in its notes.
 
 - **This repository's kernel:** `Controlled Main.IncrementSite([coin[0]], position)` in
   `problems/18_photovoltaics/qsharp`, read where it is. Nothing here edits a file under
-  `problems/`.
+  `problems/`. The record holds the SHA-256 of every file that project compiles, so an edit there,
+  even to a comment, fails `tooling/test_certified_kernels.py` until the baseline is certified
+  again with the command the failure prints, about a minute and a half.
 - **Published:** the clean-ancilla prefix-AND ladder of Khattar and Gidney, rebuilt in
   [`baselines/clean_ancilla_ladder`](baselines/clean_ancilla_ladder/README.md), whose README
   gives the attribution.

@@ -2,14 +2,15 @@
 
 The record holds the certified counts of the kernels the optimisation loop planned in #298 works on.
 It must match its schema, and certified-kernels.md must be what it renders to. tooling/kernel_opt/
-record.py's `check` finds what is wrong without a simulator: a source whose hash is not the one
-recorded, a published baseline without its attribution, a G_TQ that is not the ratio of recorded
-counts, an entry without exactly one passed held-out attempt in the attempts log, counts that are
-not the attempt's, and a claim the record cannot support. Each of those is watched failing here,
-on a copy of the record changed the way the check guards against. Then every entry runs through the
-evaluator again: every input at each width it is checked at, and inputs drawn from a fresh seed at
-the scoring width, whose counts and gates must equal the record's. QGC_RECHECK_EXHAUSTIVE=1 tests
-every input at the scoring width too, which takes about two minutes.
+record.py's `check` finds what is wrong without a simulator: a record its schema rejects, a source or
+reference whose hash is not the one certified, a published baseline without its attribution, a G_TQ
+that is not the ratio of recorded counts, an entry without exactly one passed held-out attempt of its
+own in the attempts log, counts or provenance that are not the attempt's, and a claim the record
+cannot support. Each of those is watched failing here, on a copy of the record changed the way the
+check guards against. Then every entry runs through the evaluator again: every input at each width
+it is checked at, and inputs drawn from a fresh seed at the scoring width, whose counts and gates
+must equal the record's. QGC_RECHECK_EXHAUSTIVE=1 tests every input at the scoring width too, which
+takes about two minutes.
 """
 
 from __future__ import annotations
@@ -100,15 +101,43 @@ def _width_left_out(document, attempts):
     entry(document, LADDER)["results"].pop()
 
 
+def _reference_changed(document, attempts):
+    # The record and its attempts agree with each other, and not with reference.py as it is now.
+    entry(document, LADDER)["checked_with"]["reference_sha256"] = "1" * 64
+    ours = {result["candidate"] for result in entry(document, LADDER)["results"]}
+    for attempt in attempts:
+        if attempt["candidate"] in ours and attempt["event"] == "attempt":
+            attempt["reference_sha256"] = "1" * 64
+
+
+def _evaluator_hash_zeroed(document, attempts):
+    entry(document, LADDER)["checked_with"]["evaluator_sha256"] = "0" * 64
+
+
+def _one_attempt_two_entries(document, attempts):
+    again = copy.deepcopy(entry(document, LADDER))
+    again.update(id="ladder-again", role="candidate", label="The published baseline, recorded again", attribution=None)
+    document["tasks"][0]["entries"].append(again)
+
+
+def _attribution_as_text(document, attempts):
+    entry(document, LADDER)["attribution"] = "Khattar and Gidney"
+
+
 @pytest.mark.parametrize("tamper, expected", [
     pytest.param(_toffoli_plus_one, "not the held-out attempt's T = 30", id="toffoli-plus-one"),
     pytest.param(_changed_source, "is not the file's", id="changed-source"),
-    pytest.param(_removed_attribution, "needs its attribution's source", id="removed-attribution"),
+    pytest.param(_removed_attribution, "attribution: None is not of type 'object'", id="removed-attribution"),
     pytest.param(_certified_after_a_failed_attempt, "not one attempt and its result", id="after-a-failed-attempt"),
     pytest.param(_mistyped_g_tq, "G_TQ 7.3 is not 6975 / 960 = 7.265625", id="mistyped-g-tq"),
     pytest.param(_claim_word, "the record says 'advantage'", id="claim-word"),
     pytest.param(_sampled_called_exhaustive, "an exhaustive check tests all 131072 inputs", id="sampled-called-exhaustive"),
     pytest.param(_width_left_out, "not at every width of the task", id="width-left-out"),
+    pytest.param(_reference_changed, "reference.py has changed since this entry was certified", id="reference-changed"),
+    pytest.param(_evaluator_hash_zeroed, "checked_with evaluator_sha256 is not the one the held-out attempt logged",
+                 id="evaluator-hash-zeroed"),
+    pytest.param(_one_attempt_two_entries, "rest on the same held-out attempt", id="one-attempt-two-entries"),
+    pytest.param(_attribution_as_text, "schema: tasks/0/entries/1/attribution", id="attribution-as-text"),
 ])
 def test_each_check_fails_on_what_it_guards_against(tamper, expected):
     document, attempts = copy.deepcopy(RECORD), copy.deepcopy(ATTEMPTS)

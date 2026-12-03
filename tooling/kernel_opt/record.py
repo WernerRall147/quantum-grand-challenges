@@ -33,6 +33,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Iterator, Mapping
 
+import jsonschema
+
 REPO_ROOT = Path(__file__).resolve().parents[2]
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
@@ -46,8 +48,8 @@ RESULTS = ESTIMATES / "certified-kernels.json"
 MARKDOWN = ESTIMATES / "certified-kernels.md"
 SCHEMA = ESTIMATES / "certified-kernels.schema.json"
 ATTEMPTS = ESTIMATES / "certified-kernels-attempts.jsonl"
-EVALUATOR = REPO_ROOT / "tooling" / "kernel_opt" / "evaluate.py"
-HARNESS = REPO_ROOT / "tooling" / "verify_reversible.py"
+# What a held-out attempt logs about the files that ran it, and the record copies.
+PROVENANCE = ("reference_sha256", "evaluator_sha256", "harness_sha256")
 
 # Words that make a claim this record cannot support. It holds logical counts under a stated
 # model, compared with named baselines; nothing here bears on advantage or on hardware.
@@ -98,13 +100,13 @@ def certify_entry(task: Task, entry_id: str, role: str, label: str, project: Pat
     if role not in ROLES:
         raise ValueError(f"role must be one of {ROLES}, not {role!r}")
     project = Path(project).resolve()
-    results, qdk, reference = [], None, None
+    results, qdk, checked_with = [], None, None
     for width in task.widths:
         evaluation = kernel_evaluate.certify(project, task.spec(operation, width), log, timeout=timeout)
         if not evaluation.accepted:
             raise NotCertified(f"{entry_id} failed its held-out check at n = {width}: {evaluation.reason}")
         attempt = _records_for(read_attempts(log), task.id, evaluation.candidate)[0]
-        reference, qdk = attempt["reference_sha256"], evaluation.qdk
+        checked_with, qdk = {key: attempt[key] for key in PROVENANCE}, evaluation.qdk
         results.append(_result(width, evaluation))
     return {
         "id": entry_id, "role": role, "label": label, "project": relative(project), "operation": operation,
@@ -113,8 +115,7 @@ def certify_entry(task: Task, entry_id: str, role: str, label: str, project: Pat
         "attribution": dict(attribution) if attribution else None,
         "qdk": qdk,
         "certified_on": datetime.now(timezone.utc).date().isoformat(),
-        "checked_with": {"reference_sha256": reference, "evaluator_sha256": text_sha256(EVALUATOR),
-                         "harness_sha256": text_sha256(HARNESS)},
+        "checked_with": checked_with,
         "results": results,
     }
 
@@ -233,15 +234,24 @@ def write(record: Mapping[str, Any], *, results: Path = RESULTS, markdown: Path 
 
 
 def check(record: Mapping[str, Any], attempts: list[Mapping[str, Any]]) -> list[str]:
-    """Everything wrong with the record that can be found without a simulator: hashes, attributions,
-    the arithmetic, the attempts log and the wording. An empty list when nothing is."""
-    found: list[str] = []
+    """Everything wrong with the record that can be found without a simulator: its schema, hashes,
+    attributions, the arithmetic, the attempts log and the wording. An empty list when nothing is."""
+    schema = json.loads(SCHEMA.read_text(encoding="utf-8"))
+    found = [f"schema: {'/'.join(map(str, error.absolute_path)) or 'the record'}: {error.message}"
+             for error in jsonschema.Draft7Validator(schema).iter_errors(record)]
+    if found:
+        return found  # the checks below read the structure the schema promises
     for text in _strings(record):
         match = CLAIM_WORDS.search(text)
         if match:
             found.append(f"the record says {match.group(0)!r}, a claim it cannot support: {text[:120]!r}")
-    for task_record_ in record.get("tasks", []):
-        task = task_of(task_record_)
+    for task_record_ in record["tasks"]:
+        try:
+            task = task_of(task_record_)
+        except (OSError, KeyError, ValueError) as error:
+            found.append(f"{task_record_['id']}: its task cannot be loaded from "
+                         f"{task_record_['specification']['path']}: {error}")
+            continue
         if task_record_ != task_record(task, task_record_["entries"]):
             found.append(f"{task.id}: the description, labels, attributions or comparisons differ from task.json "
                          f"and the entries. Run `python -m tooling.kernel_opt.record render`.")
@@ -249,7 +259,13 @@ def check(record: Mapping[str, Any], attempts: list[Mapping[str, Any]]) -> list[
         ids = [entry["id"] for entry in task_record_["entries"]]
         if len(ids) != len(set(ids)):
             found.append(f"{task.id}: entry ids repeat: {ids}")
+        backed: dict[str, str] = {}
         for entry in task_record_["entries"]:
+            for result in entry["results"]:
+                other = backed.setdefault(result["candidate"], entry["id"])
+                if other != entry["id"]:
+                    found.append(f"{task.id}: {entry['id']} and {other} rest on the same held-out attempt, "
+                                 f"{result['candidate']}: one kernel is one entry")
             found += [f"{task.id}/{entry['id']}: {problem}" for problem in _entry_problems(task, entry, attempts)]
     return found
 
@@ -292,6 +308,10 @@ def _entry_problems(task: Task, entry: Mapping[str, Any], attempts: list[Mapping
         yield from _attribution_problems(entry, project)
     elif entry["attribution"] is not None and entry["role"] == "repository-baseline":
         yield "this repository's kernel needs no attribution"
+    if entry["checked_with"]["reference_sha256"] != text_sha256(task.reference):
+        yield (f"{relative(task.reference)} has changed since this entry was certified against it. The reference "
+               f"defines the task, so a changed reference is a new task: give it a new id in task.json and certify "
+               f"its entries again")
     widths = [result["width"] for result in entry["results"]]
     if widths != list(task.widths):
         yield f"certified at n = {widths}, not at every width of the task, {list(task.widths)}"
@@ -333,23 +353,25 @@ def _result_problems(task: Task, entry: Mapping[str, Any], project: Path, result
     if correctness["test_distribution"] != DISTRIBUTION.get(correctness["method"]):
         yield f"the test distribution of a {correctness['method']} check is {DISTRIBUTION.get(correctness['method'])!r}"
     records = _records_for(attempts, task.id, result["candidate"])
-    events = [record["event"] for record in records]
+    events = [record.get("event") for record in records]
     if events != ["attempt", "result"]:
         yield (f"the attempts log holds {events or 'nothing'} for this candidate, not one attempt and its "
                f"result: a candidate gets one held-out attempt, and only a passed one is recorded")
         return
     attempt, outcome = records
-    if not outcome["accepted"]:
+    if outcome.get("accepted") is not True:
         yield "its held-out attempt failed, so it cannot be recorded as certified"
     logged = outcome.get("verification") or {}
-    if (outcome["toffoli"], outcome["qubits"], outcome["gates"]) != (result["toffoli"], result["qubits"], result["gates"]):
+    if (outcome.get("toffoli"), outcome.get("qubits"), outcome.get("gates")) != \
+            (result["toffoli"], result["qubits"], result["gates"]):
         yield (f"the recorded T = {result['toffoli']}, Q = {result['qubits']} and gates are not the held-out "
-               f"attempt's T = {outcome['toffoli']}, Q = {outcome['qubits']}")
+               f"attempt's T = {outcome.get('toffoli')}, Q = {outcome.get('qubits')}")
     for key in ("method", "k", "domain_size", "delta", "epsilon_bound", "seed", "seed_source", "outcome"):
         if logged.get(key) != correctness[key]:
             yield f"correctness {key} {correctness[key]!r} is not the held-out attempt's {logged.get(key)!r}"
-    if attempt["reference_sha256"] != entry["checked_with"]["reference_sha256"]:
-        yield "the reference recorded is not the one the held-out attempt ran"
+    for key in PROVENANCE:
+        if attempt.get(key) != entry["checked_with"][key]:
+            yield f"checked_with {key} is not the one the held-out attempt logged, {attempt.get(key)}"
     if outcome.get("qdk") != entry["qdk"]:
         yield f"qdk {entry['qdk']} is not the held-out attempt's {outcome.get('qdk')}"
 
@@ -373,9 +395,12 @@ def recheck(record: Mapping[str, Any], *, sample: int = 4096, exhaustive: bool =
             timeout: float = 3600.0) -> tuple[list[str], list[str]]:
     """Run every entry through the evaluator again, and say where it disagrees with the record.
 
-    Every checked width is tested on every input. The target width is tested on `sample` inputs drawn
+    Every checked width is tested on every input. The scoring width is tested on `sample` inputs drawn
     from a fresh secrets.randbits(64) seed, so each recheck is new evidence, or on every input when
-    `exhaustive`. The counts and gates must equal the record's. Returns (problems, what was run).
+    `exhaustive`. Between full replays that is enough, because `check` pins what an exhaustive
+    certification depends on: the kernel's sources and the harness, through the candidate hash, and
+    the reference. What a new evaluator or qdk could change, the counts and the gates, is compared
+    exactly here. Returns (problems, what was run).
     """
     problems, ran = [], []
     for task_record_ in record["tasks"]:

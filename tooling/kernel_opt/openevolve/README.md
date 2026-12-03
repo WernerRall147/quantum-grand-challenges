@@ -51,16 +51,20 @@ accepted, why not when it was not, and its counts.
 
 1. **Approval and budget.** A run calls a model through the operator's GitHub Copilot seat: one
    pre-flight call capped at 5 AI credits, then one call per iteration with no retries, each
-   capped at 50. The CLI documents `--max-ai-credits` as a soft maximum for each response, so 50
-   iterations spend about 2,505 AI credits at most, $25.05 at GitHub's rate of 1 AI credit = $0.01,
-   rather than exactly that. The bill goes to whoever pays for the seat: for Copilot Business and
-   Enterprise, usage draws on the pool of credits included with the organisation's or
-   enterprise's licences, and usage beyond the pool is billed, because additional usage is enabled
-   by default
+   capped at 50. The CLI's credit limits are soft: a response in progress when the limit is
+   reached completes, so usage may slightly exceed it
+   ([GitHub Docs](https://docs.github.com/copilot/how-tos/copilot-cli/use-copilot-cli/set-session-limit)).
+   50 iterations therefore spend about 2,505 AI credits, $25.05 at GitHub's rate of 1 AI credit =
+   $0.01, and possibly a little more. The bill goes to whoever pays for the seat: for Copilot
+   Business and Enterprise, usage draws on the pool of credits included with the organisation's
+   or enterprise's licences, and usage beyond the pool is billed, because additional usage is
+   enabled by default
    ([GitHub Docs](https://docs.github.com/copilot/concepts/billing/usage-based-billing-for-organizations-and-enterprises)).
-   Ask the person who owns that budget before a run. The one hard stop is a user-level budget,
-   which caps an individual's consumption, pooled credits included, for the billing cycle (same
-   page); ask for one if the run needs a hard stop.
+   Ask the person who owns that budget before a run. Hard stops are set outside this
+   configuration (same page): a user-level budget caps an individual's consumption, pooled credits
+   included, and always stops usage at the limit; an enforced spending limit caps what is billed
+   beyond the pool; and turning off the "AI credits paid usage" policy blocks usage once the pool
+   is used up.
 2. **The Copilot CLI**, installed and signed in with `copilot login`. For a headless run, a
    fine-grained personal access token with only the "Copilot Requests" permission, exported as
    `COPILOT_GITHUB_TOKEN` and never committed.

@@ -39,10 +39,11 @@ and a candidate revised with its draw known can pass tests it would otherwise fa
 there ranks candidates and is never recorded.
 
 `certify` is the held-out check. Before any test runs, it appends the candidate's hash to an
-attempts log with a seed drawn by `secrets.randbits(64)` and the SHA-256 of the reference, read
-once: that text is the reference that runs. It then tests every input when there
-are at most `exhaustive_limit` or `held_out_k` of them, and otherwise `held_out_k` inputs drawn
-from that seed.
+attempts log with a seed drawn by `secrets.randbits(64)`; the SHA-256 of the reference, which is
+read once, so that text is the reference that runs; and the SHA-256 of this file and of
+`tooling/verify_reversible.py`, the evaluator and the harness that run the check. It then tests
+every input when there are at most `exhaustive_limit` or `held_out_k` of them, and otherwise
+`held_out_k` inputs drawn from that seed.
 A candidate gets one attempt: `certify` refuses a second for a hash already in the log, whatever
 the first returned, so a failed attempt bars the candidate for good, and so does one stopped
 before it finished. Run one certifier at a time on a log.
@@ -76,6 +77,7 @@ if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
 from tooling.verify_reversible import Registers, harness_source, project_sources  # noqa: E402
+import tooling.verify_reversible as _harness_module  # noqa: E402
 
 WHITELIST = frozenset({"X", "SWAP"})
 TOFFOLI = "CCX"
@@ -235,6 +237,8 @@ def certify(project_root: str | Path, spec: Spec, log: str | Path, *, timeout: f
             "registers": _registers(spec.registers), "reference": _shown(spec.reference),
             "reference_function": spec.reference_function,
             "reference_sha256": hashlib.sha256(reference.encode("utf-8")).hexdigest(),
+            "evaluator_sha256": _text_sha256(Path(__file__)),
+            "harness_sha256": _text_sha256(Path(_harness_module.__file__)),
             "method": "exhaustive" if exhaustive else "sampled", "k": k, "domain_size": spec.domain_size,
             "delta": spec.delta, "seed": seed, "seed_source": None if exhaustive else HELD_OUT_SEED_SOURCE,
             "at": _now(),
@@ -328,6 +332,11 @@ def _registers(registers: Registers) -> dict[str, Any]:
 
 def _shown(path: Path) -> str:
     return path.relative_to(REPO_ROOT).as_posix() if path.is_relative_to(REPO_ROOT) else str(path)
+
+
+def _text_sha256(path: Path) -> str:
+    """SHA-256 of a source file as text, so a Windows checkout hashes as CI's does."""
+    return hashlib.sha256(path.read_text(encoding="utf-8").encode("utf-8")).hexdigest()
 
 
 def _now() -> str:

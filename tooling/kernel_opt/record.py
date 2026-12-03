@@ -401,11 +401,12 @@ def _records_for(attempts: list[Any], task_id: str, candidate: str) -> list[Mapp
             if isinstance(record, dict) and (record.get("task"), record.get("candidate")) == (task_id, candidate)]
 
 
-def log_problems(base: str, current: str, provenance: Mapping[str, str] | None = None) -> list[str]:
+def log_problems(base: str, current: str, provenance: Mapping[str, str | None] | None = None) -> list[str]:
     """What is wrong with the attempts log `current`, given `base`, the log on the branch it merges
     into. The log only grows: a removed or rewritten attempt could free a barred candidate. With
     `provenance`, the SHA-256 of the base's evaluator and harness, every attempt appended must have
-    been made by them, so that no change certifies with an evaluator it changes itself."""
+    been made by them, so that no change certifies with an evaluator it changes itself. None, for a
+    file the base lacks where it is looked for, refuses every appended attempt."""
     before = [line for line in base.splitlines() if line.strip()]
     after = [line for line in current.splitlines() if line.strip()]
     for number, (old, new) in enumerate(zip(before, after), 1):
@@ -425,7 +426,11 @@ def log_problems(base: str, current: str, provenance: Mapping[str, str] | None =
             continue
         if provenance and appended.get("event") == "attempt":
             for key, expected in provenance.items():
-                if appended.get(key) != expected:
+                if expected is None:
+                    found.append(f"line {number} of the attempts log cannot be traced: the base branch has no "
+                                 f"{key.removesuffix('_sha256')} to compare it with, so merge a move before "
+                                 f"certifying with what moved")
+                elif appended.get(key) != expected:
                     found.append(f"line {number} of the attempts log was not made by the base branch's "
                                  f"{key.removesuffix('_sha256')}: merge a change to the evaluator before "
                                  f"certifying with it")
@@ -661,8 +666,9 @@ def _log_grows(base: str) -> int:
     provenance = None
     if before.strip():
         sources = {"evaluator_sha256": at_base(EVALUATOR_PATH), "harness_sha256": at_base(HARNESS_PATH)}
-        provenance = {key: hashlib.sha256(text.replace("\r\n", "\n").encode("utf-8")).hexdigest()
-                      for key, text in sources.items() if text is not None}
+        provenance = {key: None if text is None else
+                      hashlib.sha256(text.replace("\r\n", "\n").encode("utf-8")).hexdigest()
+                      for key, text in sources.items()}
     problems = log_problems(before, after, provenance)
     counts = (len([line for line in before.splitlines() if line.strip()]),
               len([line for line in after.splitlines() if line.strip()]))

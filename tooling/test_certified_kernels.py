@@ -204,6 +204,25 @@ def test_an_attempt_added_must_be_made_by_the_evaluator_already_merged():
     assert len(found) == 1 and "not made by the base branch's evaluator" in found[0], found
 
 
+def test_attempts_added_where_the_base_has_no_evaluator_are_refused(tmp_path, monkeypatch, capsys):
+    """A change that moves the evaluator finds none at the base to compare with. It must merge the move
+    before certifying, or it could move, change and certify with the evaluator at once."""
+    root = tmp_path.resolve()
+    log = root / record.LOG_PATH
+    log.parent.mkdir(parents=True)
+    attempt = json.dumps({"event": "attempt", "evaluator_sha256": "e" * 64, "harness_sha256": "h" * 64}) + "\n"
+    log.write_text(attempt, encoding="utf-8")
+    for arguments in (["init", "-q"], ["add", "."], ["-c", "user.name=test", "-c", "user.email=test@example.com",
+                                                     "commit", "-q", "--no-gpg-sign", "-m", "base"]):
+        subprocess.run(["git", *arguments], cwd=root, check=True, capture_output=True)
+    monkeypatch.setattr(record, "REPO_ROOT", root)
+    monkeypatch.setattr(record, "ATTEMPTS", log)
+    assert record._log_grows("HEAD") == 0  # a change that adds no attempt is not held up
+    log.write_text(attempt * 2, encoding="utf-8")
+    assert record._log_grows("HEAD") == 1
+    assert "the base branch has no evaluator" in capsys.readouterr().out
+
+
 def test_a_kernel_certified_again_carries_the_provenance_of_its_latest_attempt(tmp_path):
     """A passed exhaustive check may be repeated, as when a kernel is certified again under a new
     evaluator. The entry must then carry what that attempt logged, not what the first did, which here,

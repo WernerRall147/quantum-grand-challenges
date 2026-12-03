@@ -1,18 +1,22 @@
-"""tooling/kernel_opt/openevolve: the configuration and evaluator of the OpenEvolve pilot, checked
-without OpenEvolve and without a model call.
+"""tooling/kernel_opt/openevolve: the configuration, evaluator and isolated runner of the OpenEvolve
+pilot, checked without OpenEvolve and without a model call.
 
 The configuration caps a run at one model call per iteration, 50 iterations and 50 AI credits a call,
-with tools unapproved and no retries, and searches over T and Q. The evaluator gives the counts that
-tooling/kernel_opt/evaluate.py gives for the same program, and scores the starting program, problem
-18's kernel written out, at exactly 1. A wrong candidate and one outside the gate set are rejected,
-told why, and still carry the MAP-Elites features OpenEvolve requires. It refuses to run inside the
-repository, never runs a held-out check, and returns what OpenEvolve 0.4.1 expects. OpenEvolve
-itself is installed by its own requirements file and by nothing CI or the API image runs.
+plus one pre-flight call, with no retries, and searches over T and Q. The evaluator gives the counts
+that tooling/kernel_opt/evaluate.py gives for the same program, checks every input below the scoring
+width as its feedback says, and scores the starting program, problem 18's kernel written out, at
+exactly 1. A wrong candidate and one outside the gate set are rejected, told why, and still carry the
+MAP-Elites features OpenEvolve requires. It never runs a held-out check, and returns what OpenEvolve
+0.4.1 expects. The proposer runs with every tool denied and the temporary directory disallowed, a
+pre-flight check stops a model that can read a file, and neither the evaluator nor the runner starts
+inside the repository. OpenEvolve itself is installed by its own requirements file and by nothing CI
+or the API image runs.
 """
 
 from __future__ import annotations
 
 import dataclasses
+import os
 import re
 import subprocess
 import sys
@@ -27,6 +31,7 @@ sys.path.insert(0, str(REPO_ROOT))
 
 from tooling.kernel_opt import evaluate as kernel_evaluate  # noqa: E402
 from tooling.kernel_opt.openevolve import evaluator as adapter  # noqa: E402
+from tooling.kernel_opt.openevolve import proposer, run_pilot  # noqa: E402
 from tooling.kernel_opt.task import Task  # noqa: E402
 
 FOLDER = REPO_ROOT / "tooling" / "kernel_opt" / "openevolve"
@@ -62,9 +67,10 @@ def test_the_configuration_caps_what_a_run_can_spend():
         assert 0 < model["max_ai_credits"] <= 50
     evaluator = CONFIG["evaluator"]
     assert evaluator["use_llm_feedback"] is False, "LLM feedback would make a second model call per iteration"
-    worst = CONFIG["max_iterations"] * max(model["max_ai_credits"] for model in llm["models"])
-    assert worst == 2500, "the README and the plan quote 2,500 AI credits as the cap"
-    assert "2,500 AI credits" in (FOLDER / "README.md").read_text(encoding="utf-8")
+    # One call per iteration, and run_pilot.py's one pre-flight call.
+    worst = CONFIG["max_iterations"] * max(model["max_ai_credits"] for model in llm["models"]) + proposer.PREFLIGHT_CREDITS
+    assert worst == 2505, "the README quotes 2,505 AI credits as the cap"
+    assert "2,505 AI credits" in (FOLDER / "README.md").read_text(encoding="utf-8")
 
 
 def test_the_search_is_over_toffoli_and_qubits_inside_the_evolve_block():
@@ -99,10 +105,23 @@ def test_the_published_baseline_scores_its_certified_counts_and_no_held_out_chec
     def refuse(*args, **kwargs):
         raise AssertionError("the loop ran a held-out check")
 
+    checked = {}
+    real = kernel_evaluate.evaluate
+
+    def spy(project, spec, **kwargs):
+        result = real(project, spec, **kwargs)
+        checked[spec.registers.inputs["position"]] = (result.verification["method"], result.verification["k"])
+        return result
+
     monkeypatch.setattr(kernel_evaluate, "certify", refuse)
+    monkeypatch.setattr(kernel_evaluate, "evaluate", spy)
     metrics, artifacts = adapter.score(LADDER)
     assert metrics == {"combined_score": 6975 / 960, "toffoli": 30.0, "qubits": 32.0, "tq": 960.0, "accepted": 1.0}
-    assert "n = 2 to 10" in artifacts["feedback"]
+    # The feedback says every input at n = 2 to 10, which loop_k = 1000 alone would not give at
+    # n = 9 and 10, whose 1,024 and 2,048 inputs it would sample.
+    assert "every input at n = 2 to 10" in artifacts["feedback"]
+    assert {n: checked[n] for n in TASK.checked_widths} == {n: ("exhaustive", 2 ** (n + 1)) for n in TASK.checked_widths}
+    assert checked[TASK.target_width] == ("sampled", 1000)
 
 
 @pytest.mark.parametrize("original, changed, told", [
@@ -122,15 +141,114 @@ def test_it_refuses_to_run_inside_the_repository(monkeypatch):
     monkeypatch.chdir(REPO_ROOT / "tooling")
     with pytest.raises(adapter.InsideRepository, match="outside"):
         adapter.score(INITIAL)
+    # The runner too, before it imports OpenEvolve or calls a model.
+    with pytest.raises(adapter.InsideRepository):
+        run_pilot.main([])
+
+
+def test_the_proposer_runs_with_every_tool_denied():
+    """The Copilot CLI allows read-only tools unless they are denied; a deny rule outranks any approval."""
+    base = ["copilot", "-p", "PROMPT", "--model", "auto", "--silent", "--max-ai-credits", "50"]
+    command = proposer.isolated_command(base)
+    assert command[:len(base)] == base
+    assert command[len(base):] == ["--deny-tool=memory,read,shell,url,write", "--disallow-temp-dir"]
+    for grant in ("--allow-all-tools", "--allow-tool=read", "--yolo", "--add-dir=/", "--allow-all-paths"):
+        with pytest.raises(ValueError, match="every tool denied"):
+            proposer.isolated_command([*base, grant])
+    # A prompt that merely mentions an option grants nothing.
+    assert proposer.isolated_command(["copilot", "-p", "--allow-all-tools"])[-2:] == list(proposer.ISOLATION_FLAGS)
+
+
+@pytest.mark.parametrize("reads", [True, False], ids=["a-model-that-reads", "a-model-that-cannot"])
+def test_the_preflight_stops_a_model_that_can_read_a_file(tmp_path, reads):
+    def generate(prompt):
+        assert "canary.txt" in prompt
+        return (tmp_path / "canary.txt").read_text(encoding="utf-8") if reads else "CANNOT_READ"
+
+    if reads:
+        with pytest.raises(proposer.ProposerCanRead):
+            proposer.preflight(generate, tmp_path)
+    else:
+        assert proposer.preflight(generate, tmp_path) == "CANNOT_READ"
+    assert not (tmp_path / "canary.txt").exists()
+
+
+def test_the_readme_runs_the_pilot_through_the_isolated_runner():
+    readme = (FOLDER / "README.md").read_text(encoding="utf-8")
+    assert 'python "$REPO/tooling/kernel_opt/openevolve/run_pilot.py"' in readme
+    assert not re.search(r"^\s*openevolve-run ", readme, re.M), "a bare openevolve-run leaves the model its tools"
 
 
 def test_a_run_stops_at_a_candidate_that_costs_what_the_published_baseline_does(outside):
-    """--target-score, as the README runs it: the ladder's own score, from the certified record."""
+    """The score at which run_pilot.py stops: the ladder's own, from the certified record."""
     printed = subprocess.run([sys.executable, str(FOLDER / "evaluator.py"), "--target-score"],
                              capture_output=True, text=True, check=True).stdout
     assert float(printed) == adapter.target_score() == 6975 / 960
-    assert '--target-score "$(python "$REPO/tooling/kernel_opt/openevolve/evaluator.py" --target-score)"' in \
-        (FOLDER / "README.md").read_text(encoding="utf-8")
+
+
+@pytest.fixture
+def stand_in_openevolve(outside, monkeypatch):
+    """OpenEvolve's config and controller, and a model, replaced by stand-ins that record what the
+    runner does with them. CI does not install OpenEvolve, and a test must not call a model."""
+    seen: dict = {"generate": [], "controllers": []}
+    models = [types.SimpleNamespace(init_client=None), types.SimpleNamespace(init_client=None)]
+    config = types.SimpleNamespace(max_iterations=50, llm=types.SimpleNamespace(models=models[:1], evaluator_models=models[1:]))
+
+    class Client:
+        async def generate(self, prompt, **kwargs):
+            seen["generate"].append((prompt, kwargs, os.environ.get("COPILOT_ALLOW_ALL")))
+            canary = Path(os.environ[proposer.FOLDER_VARIABLE]) / "canary.txt"
+            return canary.read_text(encoding="utf-8") if seen.get("model_reads") else "CANNOT_READ"
+
+    class OpenEvolve:
+        def __init__(self, **kwargs):
+            seen["controllers"].append(kwargs)
+
+        async def run(self, iterations, target_score):
+            seen["run"] = (iterations, target_score)
+            return types.SimpleNamespace(metrics={"combined_score": target_score})
+
+    def from_yaml(path):
+        seen["config"] = Path(path)
+        return config
+
+    package = types.ModuleType("openevolve")
+    config_module, controller_module = types.ModuleType("openevolve.config"), types.ModuleType("openevolve.controller")
+    config_module.Config = types.SimpleNamespace(from_yaml=from_yaml)
+    controller_module.OpenEvolve = OpenEvolve
+    for name, module in [("openevolve", package), ("openevolve.config", config_module),
+                         ("openevolve.controller", controller_module)]:
+        monkeypatch.setitem(sys.modules, name, module)
+    monkeypatch.setattr(run_pilot.shutil, "which", lambda name: f"/stand-in/{name}")
+    monkeypatch.setattr(proposer, "init_isolated_copilot", lambda model_cfg: Client())
+    monkeypatch.setenv("COPILOT_ALLOW_ALL", "true")
+    monkeypatch.delenv(proposer.FOLDER_VARIABLE, raising=False)
+    seen["models"] = models
+    return seen
+
+
+def test_the_runner_isolates_the_proposer_checks_it_then_runs_to_the_target(outside, stand_in_openevolve):
+    seen = stand_in_openevolve
+    assert run_pilot.main(["--iterations", "3"]) == 0
+    folder = Path.cwd() / "proposer"
+    assert seen["config"] == FOLDER / "config.yaml"
+    assert all(model.init_client is proposer.init_isolated_copilot for model in seen["models"])
+    assert os.environ[proposer.FOLDER_VARIABLE] == str(folder) and "COPILOT_ALLOW_ALL" not in os.environ
+    (prompt, kwargs, allow_all), = seen["generate"]
+    assert prompt == proposer.PREFLIGHT_PROMPT and allow_all is None
+    assert kwargs == {"system_message": "", "max_ai_credits": proposer.PREFLIGHT_CREDITS}
+    assert folder.is_dir() and not any(folder.iterdir()), "the canary must be gone before the run"
+    controller, = seen["controllers"]
+    assert controller["output_dir"] == str(Path.cwd() / "openevolve_output")
+    assert controller["initial_program_path"] == str(INITIAL)
+    assert seen["run"] == (3, adapter.target_score())
+
+
+def test_the_runner_does_not_start_when_the_model_can_read_a_file(outside, stand_in_openevolve):
+    stand_in_openevolve["model_reads"] = True
+    with pytest.raises(proposer.ProposerCanRead):
+        run_pilot.main([])
+    assert stand_in_openevolve["controllers"] == []
 
 
 def test_it_returns_what_openevolve_expects(outside, monkeypatch):

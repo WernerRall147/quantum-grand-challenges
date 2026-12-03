@@ -482,6 +482,14 @@
     "tooling/test_kernel_tasks.py"
   ],
   "tooling/kernel_opt/openevolve/evaluator.py": [
+    "tooling/kernel_opt/openevolve/run_pilot.py",
+    "tooling/test_kernel_opt_openevolve.py"
+  ],
+  "tooling/kernel_opt/openevolve/proposer.py": [
+    "tooling/kernel_opt/openevolve/run_pilot.py",
+    "tooling/test_kernel_opt_openevolve.py"
+  ],
+  "tooling/kernel_opt/openevolve/run_pilot.py": [
     "tooling/test_kernel_opt_openevolve.py"
   ],
   "tooling/kernel_opt/record.py": [

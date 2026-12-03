@@ -1,6 +1,7 @@
 # OpenEvolve 0.4.1 settings for the controlled-increment pilot. Read README.md before running:
-# a run spends AI credits, needs the budget owner's approval, and must start outside this
-# repository. tooling/test_kernel_opt_openevolve.py holds the limits below in place.
+# a run spends AI credits, needs the budget owner's approval, and starts with run_pilot.py from an
+# empty folder outside this repository. tooling/test_kernel_opt_openevolve.py holds the limits
+# below in place.
 
 max_iterations: 50
 checkpoint_interval: 10
@@ -15,8 +16,9 @@ max_code_length: 10000
 
 llm:
   provider: "copilot_cli"
-  # No retries anywhere, so a run makes at most one model call per iteration and spends at most
-  # max_iterations x max_ai_credits: 50 x 50 = 2,500 AI credits.
+  # No retries anywhere, so a run makes one model call per iteration, each capped at
+  # max_ai_credits, which the Copilot CLI documents as a soft maximum per response: about
+  # 50 x 50 = 2,500 AI credits, plus run_pilot.py's one pre-flight call, capped at 5.
   retries: 0
   models:
     - name: "auto"
@@ -24,7 +26,8 @@ llm:
       timeout: 300
       retries: 0
       max_ai_credits: 50
-      # Tools stay unapproved: the model generates text and reads nothing.
+      # Not enough on its own: the CLI still allows read-only tools. run_pilot.py denies every
+      # tool and checks that the model cannot read a file before the first iteration.
       allow_all_tools: false
 
 prompt:

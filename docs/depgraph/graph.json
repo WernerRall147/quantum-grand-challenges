@@ -1,14 +1,14 @@
 {
   "repo_relative_root": ".",
   "counts": {
-    "tracked": 1376,
-    "code_files": 344,
-    "python": 270,
+    "tracked": 1378,
+    "code_files": 346,
+    "python": 272,
     "qsharp": 58,
     "ts": 16,
-    "edges": 308,
-    "roots": 325,
-    "reachable": 369
+    "edges": 312,
+    "roots": 327,
+    "reachable": 371
   },
   "nodes": [
     ".github/hooks/scripts/agent_gates.py",
@@ -251,6 +251,8 @@
     "tooling/kernel_opt/evaluate.py",
     "tooling/kernel_opt/openevolve/evaluator.py",
     "tooling/kernel_opt/openevolve/initial_program.qs",
+    "tooling/kernel_opt/openevolve/proposer.py",
+    "tooling/kernel_opt/openevolve/run_pilot.py",
     "tooling/kernel_opt/record.py",
     "tooling/kernel_opt/task.py",
     "tooling/kernel_opt/tasks/controlled_increment/baselines/clean_ancilla_ladder/src/Main.qs",
@@ -1246,6 +1248,14 @@
       "tooling/kernel_opt/task.py"
     ],
     [
+      "tooling/kernel_opt/openevolve/run_pilot.py",
+      "tooling/kernel_opt/openevolve/evaluator.py"
+    ],
+    [
+      "tooling/kernel_opt/openevolve/run_pilot.py",
+      "tooling/kernel_opt/openevolve/proposer.py"
+    ],
+    [
       "tooling/kernel_opt/record.py",
       "tooling/kernel_opt/evaluate.py"
     ],
@@ -1356,6 +1366,14 @@
     [
       "tooling/test_kernel_opt_openevolve.py",
       "tooling/kernel_opt/openevolve/evaluator.py"
+    ],
+    [
+      "tooling/test_kernel_opt_openevolve.py",
+      "tooling/kernel_opt/openevolve/proposer.py"
+    ],
+    [
+      "tooling/test_kernel_opt_openevolve.py",
+      "tooling/kernel_opt/openevolve/run_pilot.py"
     ],
     [
       "tooling/test_kernel_opt_openevolve.py",

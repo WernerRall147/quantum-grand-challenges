@@ -2,11 +2,12 @@
 
 OpenEvolve 0.4.1 calls `evaluate(program_path)` with the Q# file a model proposed. This copies it
 into a Q# project of its own and runs `tooling.kernel_opt.evaluate.evaluate`, the loop check, at
-every width of the task, smallest first, stopping at the first width that rejects it. The metrics
-are what OpenEvolve ranks and maps candidates by, and the feedback artifact is all the model is
-told: whether the candidate was accepted, why not when it was not, and its counts. Neither carries
-the reference, the evaluator's code or anything from a held-out check, which this module never
-runs: a loop pass ranks a candidate and is never recorded (tooling/kernel_opt/record.py).
+every width of the task, smallest first, stopping at the first width that rejects it: on every
+input at the widths below the scoring width, and on the task's loop_k inputs at the scoring width.
+The metrics are what OpenEvolve ranks and maps candidates by, and the feedback artifact is all the
+model is told: whether the candidate was accepted, why not when it was not, and its counts. Neither
+carries the reference, the evaluator's code or anything from a held-out check, which this module
+never runs: a loop pass ranks a candidate and is never recorded (tooling/kernel_opt/record.py).
 
 combined_score, the fitness OpenEvolve maximises, is the T x Q of this repository's kernel at the
 scoring width, as certified in docs/estimates/certified-kernels.json, divided by the candidate's:
@@ -14,9 +15,9 @@ scoring width, as certified in docs/estimates/certified-kernels.json, divided by
 toffoli and qubits are the MAP-Elites feature dimensions, which OpenEvolve requires in every
 result, so a rejected candidate carries them as 0.0.
 
-OpenEvolve must run outside this repository. Its Copilot CLI backend runs in OpenEvolve's working
-directory, and nothing reachable from there may hold the reference, the evaluator or the attempts
-log, so `evaluate` refuses to run inside the repository.
+The model must have no way to read the reference, the evaluator or the attempts log. run_pilot.py
+runs it with every tool denied, in an empty folder, after checking that it cannot read a file
+(proposer.py). As a second line, `evaluate` refuses to run inside the repository.
 """
 
 from __future__ import annotations
@@ -65,7 +66,11 @@ def score(program_path: str | Path) -> tuple[dict[str, float], dict[str, str]]:
         (project / "qsharp.json").write_text("{}\n", encoding="utf-8")
         shutil.copyfile(program_path, project / "src" / "Main.qs")
         for width in TASK.widths:
-            result = kernel_evaluate.evaluate(project, TASK.spec(TASK.candidate_operation, width), timeout=CHECK_TIMEOUT)
+            spec = TASK.spec(TASK.candidate_operation, width)
+            if width in TASK.checked_widths:
+                # Every input, as the feedback says. The task's loop_k samples at the scoring width.
+                spec = TASK.spec(TASK.candidate_operation, width, loop_k=spec.domain_size)
+            result = kernel_evaluate.evaluate(project, spec, timeout=CHECK_TIMEOUT)
             if not result.accepted:
                 metrics = {"combined_score": 0.0, "toffoli": 0.0, "qubits": 0.0, "tq": 0.0, "accepted": 0.0}
                 return metrics, {"feedback": f"Rejected at n = {width}: {result.reason}"[:FEEDBACK_LIMIT]}
@@ -84,9 +89,8 @@ def refuse_inside_repository() -> None:
     if here == REPO_ROOT or REPO_ROOT in here.parents:
         raise InsideRepository(
             f"OpenEvolve is running in {here}, inside the repository. Start it from an empty folder outside "
-            f"{REPO_ROOT}: the Copilot CLI it calls runs in OpenEvolve's working directory, and must have no "
-            f"way to read the reference, the evaluator or the attempts log. See "
-            f"tooling/kernel_opt/openevolve/README.md.")
+            f"{REPO_ROOT} with run_pilot.py: the model must have no way to read the reference, the evaluator "
+            f"or the attempts log. See tooling/kernel_opt/openevolve/README.md.")
 
 
 @lru_cache(maxsize=1)

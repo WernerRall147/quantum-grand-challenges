@@ -360,6 +360,8 @@
     "tooling/ingest_zoo_references.py",
     "tooling/kernel_opt/openevolve/evaluator.py",
     "tooling/kernel_opt/openevolve/initial_program.qs",
+    "tooling/kernel_opt/openevolve/proposer.py",
+    "tooling/kernel_opt/openevolve/run_pilot.py",
     "tooling/kernel_opt/tasks/controlled_increment/baselines/clean_ancilla_ladder/src/Main.qs",
     "tooling/kernel_opt/tasks/controlled_increment/reference.py",
     "tooling/measure_corpus_decidability.py",

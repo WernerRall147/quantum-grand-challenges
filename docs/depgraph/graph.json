@@ -1,14 +1,14 @@
 {
   "repo_relative_root": ".",
   "counts": {
-    "tracked": 1356,
-    "code_files": 335,
-    "python": 263,
-    "qsharp": 56,
+    "tracked": 1376,
+    "code_files": 344,
+    "python": 270,
+    "qsharp": 58,
     "ts": 16,
-    "edges": 292,
-    "roots": 318,
-    "reachable": 360
+    "edges": 308,
+    "roots": 325,
+    "reachable": 369
   },
   "nodes": [
     ".github/hooks/scripts/agent_gates.py",
@@ -249,6 +249,12 @@
     "tooling/generate_stage_d_evidence.py",
     "tooling/ingest_zoo_references.py",
     "tooling/kernel_opt/evaluate.py",
+    "tooling/kernel_opt/openevolve/evaluator.py",
+    "tooling/kernel_opt/openevolve/initial_program.qs",
+    "tooling/kernel_opt/record.py",
+    "tooling/kernel_opt/task.py",
+    "tooling/kernel_opt/tasks/controlled_increment/baselines/clean_ancilla_ladder/src/Main.qs",
+    "tooling/kernel_opt/tasks/controlled_increment/reference.py",
     "tooling/measure_corpus_decidability.py",
     "tooling/provision_foundry_agent.py",
     "tooling/quantum_provenance.py",
@@ -280,6 +286,7 @@
     "tooling/test_agent_hooks.py",
     "tooling/test_all_qsharp.py",
     "tooling/test_architecture_claims.py",
+    "tooling/test_certified_kernels.py",
     "tooling/test_check_codegen_live.py",
     "tooling/test_citation_claims.py",
     "tooling/test_decision_model.py",
@@ -293,6 +300,8 @@
     "tooling/test_hhl_kernel.py",
     "tooling/test_ising_chain_kernel.py",
     "tooling/test_kernel_opt_evaluate.py",
+    "tooling/test_kernel_opt_openevolve.py",
+    "tooling/test_kernel_tasks.py",
     "tooling/test_logical_counts.py",
     "tooling/test_qae_kernel.py",
     "tooling/test_qaoa_kernels.py",
@@ -1225,6 +1234,38 @@
       "tooling/verify_reversible.py"
     ],
     [
+      "tooling/kernel_opt/openevolve/evaluator.py",
+      "tooling/kernel_opt/evaluate.py"
+    ],
+    [
+      "tooling/kernel_opt/openevolve/evaluator.py",
+      "tooling/kernel_opt/record.py"
+    ],
+    [
+      "tooling/kernel_opt/openevolve/evaluator.py",
+      "tooling/kernel_opt/task.py"
+    ],
+    [
+      "tooling/kernel_opt/record.py",
+      "tooling/kernel_opt/evaluate.py"
+    ],
+    [
+      "tooling/kernel_opt/record.py",
+      "tooling/kernel_opt/task.py"
+    ],
+    [
+      "tooling/kernel_opt/record.py",
+      "tooling/verify_reversible.py"
+    ],
+    [
+      "tooling/kernel_opt/task.py",
+      "tooling/kernel_opt/evaluate.py"
+    ],
+    [
+      "tooling/kernel_opt/task.py",
+      "tooling/verify_reversible.py"
+    ],
+    [
       "tooling/measure_corpus_decidability.py",
       "agents/classifier/paper_classifier.py"
     ],
@@ -1281,6 +1322,10 @@
       "tooling/discover_problems.py"
     ],
     [
+      "tooling/test_certified_kernels.py",
+      "tooling/kernel_opt/record.py"
+    ],
+    [
       "tooling/test_decision_model.py",
       "tooling/decision_model.py"
     ],
@@ -1302,6 +1347,34 @@
     ],
     [
       "tooling/test_kernel_opt_evaluate.py",
+      "tooling/verify_reversible.py"
+    ],
+    [
+      "tooling/test_kernel_opt_openevolve.py",
+      "tooling/kernel_opt/evaluate.py"
+    ],
+    [
+      "tooling/test_kernel_opt_openevolve.py",
+      "tooling/kernel_opt/openevolve/evaluator.py"
+    ],
+    [
+      "tooling/test_kernel_opt_openevolve.py",
+      "tooling/kernel_opt/task.py"
+    ],
+    [
+      "tooling/test_kernel_tasks.py",
+      "tooling/kernel_opt/evaluate.py"
+    ],
+    [
+      "tooling/test_kernel_tasks.py",
+      "tooling/kernel_opt/record.py"
+    ],
+    [
+      "tooling/test_kernel_tasks.py",
+      "tooling/kernel_opt/task.py"
+    ],
+    [
+      "tooling/test_kernel_tasks.py",
       "tooling/verify_reversible.py"
     ],
     [

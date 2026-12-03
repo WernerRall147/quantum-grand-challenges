@@ -1,0 +1,158 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "certified-kernels.schema.json",
+  "title": "Certified kernel counts",
+  "description": "The record written by tooling/kernel_opt/record.py. tooling/test_certified_kernels.py validates certified-kernels.json against this schema and checks what a schema cannot: hashes, counts, the attempts log and the wording.",
+  "type": "object",
+  "required": ["description", "attempts_log", "tasks"],
+  "additionalProperties": false,
+  "properties": {
+    "description": {"type": "string", "minLength": 1},
+    "attempts_log": {"type": "string", "const": "docs/estimates/certified-kernels-attempts.jsonl"},
+    "tasks": {"type": "array", "items": {"$ref": "#/definitions/task"}}
+  },
+  "definitions": {
+    "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "path": {"type": "string", "pattern": "^[^/\\\\][^\\\\]*$"},
+    "count": {"type": "integer", "minimum": 0},
+    "register_widths": {
+      "type": "object",
+      "additionalProperties": {"oneOf": [{"type": "integer", "minimum": 1}, {"const": "n"}]}
+    },
+    "task": {
+      "type": "object",
+      "required": ["id", "title", "statement", "specification", "reference", "registers", "circuit_model",
+                   "cost_model", "checked_widths", "target_width", "notes", "entries", "comparisons"],
+      "additionalProperties": false,
+      "properties": {
+        "id": {"type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"},
+        "title": {"type": "string", "minLength": 1},
+        "statement": {"type": "string", "minLength": 1},
+        "specification": {
+          "type": "object", "required": ["path", "sha256"], "additionalProperties": false,
+          "properties": {"path": {"$ref": "#/definitions/path"}, "sha256": {"$ref": "#/definitions/sha256"}}
+        },
+        "reference": {
+          "type": "object", "required": ["path", "function"], "additionalProperties": false,
+          "properties": {"path": {"$ref": "#/definitions/path"}, "function": {"type": "string", "minLength": 1}}
+        },
+        "registers": {
+          "type": "object", "required": ["inputs", "outputs"], "additionalProperties": false,
+          "properties": {
+            "inputs": {"$ref": "#/definitions/register_widths"},
+            "outputs": {"$ref": "#/definitions/register_widths"},
+            "ancillas": {"$ref": "#/definitions/register_widths"},
+            "big_endian": {"type": "boolean"}
+          }
+        },
+        "circuit_model": {"type": "string", "minLength": 1},
+        "cost_model": {"type": "string", "minLength": 1},
+        "checked_widths": {"type": "array", "items": {"type": "integer", "minimum": 1}},
+        "target_width": {"type": "integer", "minimum": 1},
+        "notes": {"type": "array", "items": {"type": "string", "minLength": 1}},
+        "entries": {"type": "array", "items": {"$ref": "#/definitions/entry"}},
+        "comparisons": {"type": "array", "items": {"$ref": "#/definitions/comparison"}}
+      }
+    },
+    "entry": {
+      "type": "object",
+      "required": ["id", "role", "label", "project", "operation", "sources", "attribution", "qdk",
+                   "certified_on", "checked_with", "results"],
+      "additionalProperties": false,
+      "properties": {
+        "id": {"type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"},
+        "role": {"enum": ["repository-baseline", "published-baseline", "candidate"]},
+        "label": {"type": "string", "minLength": 1},
+        "project": {"$ref": "#/definitions/path"},
+        "operation": {"type": "string", "minLength": 1},
+        "sources": {
+          "type": "array", "minItems": 2,
+          "items": {
+            "type": "object", "required": ["path", "sha256"], "additionalProperties": false,
+            "properties": {"path": {"$ref": "#/definitions/path"}, "sha256": {"$ref": "#/definitions/sha256"}}
+          }
+        },
+        "attribution": {
+          "oneOf": [
+            {"type": "null"},
+            {
+              "type": "object", "required": ["source", "url", "location", "rebuilt", "licence"],
+              "additionalProperties": false,
+              "properties": {
+                "source": {"type": "string", "minLength": 1},
+                "url": {"type": "string", "pattern": "^https://"},
+                "location": {"type": "string", "minLength": 1},
+                "rebuilt": {"type": "string", "minLength": 1},
+                "licence": {"type": "string", "minLength": 1}
+              }
+            }
+          ]
+        },
+        "qdk": {"type": "string", "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+"},
+        "certified_on": {"type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"},
+        "checked_with": {
+          "type": "object", "required": ["reference_sha256", "evaluator_sha256", "harness_sha256"],
+          "additionalProperties": false,
+          "properties": {
+            "reference_sha256": {"$ref": "#/definitions/sha256"},
+            "evaluator_sha256": {"$ref": "#/definitions/sha256"},
+            "harness_sha256": {"$ref": "#/definitions/sha256"}
+          }
+        },
+        "results": {"type": "array", "minItems": 1, "items": {"$ref": "#/definitions/result"}}
+      },
+      "if": {"properties": {"role": {"const": "published-baseline"}}},
+      "then": {"properties": {"attribution": {"type": "object"}}}
+    },
+    "result": {
+      "type": "object",
+      "required": ["width", "candidate", "toffoli", "qubits", "tq", "gates", "correctness"],
+      "additionalProperties": false,
+      "properties": {
+        "width": {"type": "integer", "minimum": 1},
+        "candidate": {"$ref": "#/definitions/sha256"},
+        "toffoli": {"$ref": "#/definitions/count"},
+        "qubits": {"type": "integer", "minimum": 1},
+        "tq": {"$ref": "#/definitions/count"},
+        "gates": {
+          "type": "object",
+          "propertyNames": {"pattern": "^(X|SWAP)(/ctl[0-9]+)?$"},
+          "additionalProperties": {"type": "integer", "minimum": 1}
+        },
+        "correctness": {
+          "type": "object",
+          "required": ["method", "k", "domain_size", "delta", "epsilon_bound", "seed", "seed_source",
+                       "test_distribution", "phases_checked", "whitelist_checked", "outcome"],
+          "additionalProperties": false,
+          "properties": {
+            "method": {"enum": ["exhaustive", "sampled"]},
+            "k": {"type": "integer", "minimum": 1},
+            "domain_size": {"type": "integer", "minimum": 1},
+            "delta": {"type": "number", "exclusiveMinimum": 0, "exclusiveMaximum": 1},
+            "epsilon_bound": {"type": "number", "minimum": 0, "maximum": 1},
+            "seed": {"type": ["integer", "null"], "minimum": 0},
+            "seed_source": {"type": ["string", "null"]},
+            "test_distribution": {"type": "string", "minLength": 1},
+            "phases_checked": {"const": false},
+            "whitelist_checked": {"const": true},
+            "outcome": {"type": "string", "pattern": "^passed \\("}
+          }
+        }
+      }
+    },
+    "comparison": {
+      "type": "object",
+      "required": ["entry", "against", "against_role", "width", "entry_tq", "against_tq", "g_tq"],
+      "additionalProperties": false,
+      "properties": {
+        "entry": {"type": "string"},
+        "against": {"type": "string"},
+        "against_role": {"enum": ["repository-baseline", "published-baseline"]},
+        "width": {"type": "integer", "minimum": 1},
+        "entry_tq": {"type": "integer", "minimum": 1},
+        "against_tq": {"type": "integer", "minimum": 1},
+        "g_tq": {"type": "number", "exclusiveMinimum": 0}
+      }
+    }
+  }
+}

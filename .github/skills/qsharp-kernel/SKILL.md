@@ -51,6 +51,11 @@ Compare with an exact answer, not with the kernel's own previous output.
   for an operation that permutes basis states, because the simulator's release check has a
   numerical tolerance. It does not check phases. `tooling/test_verify_reversible.py` applies it
   to problem 09's multiplier.
+- To compare rewrites of a reversible kernel, use `tooling/kernel_opt/`. `evaluate.py` ranks a
+  candidate: only X and SWAP gates with controls, T and Q from the trace, then
+  `verify_reversible`. `record.py` certifies a candidate once at every width of its task and
+  records it in `docs/estimates/certified-kernels.json`, and `tasks/` holds each task's
+  specification, reference and baselines. A loop pass is never recorded.
 - Existing kernel tests: `tooling/test_qae_kernel.py`, `tooling/test_hhl_kernel.py`,
   `tooling/test_qaoa_kernels.py`, `tooling/test_qpe_kernels.py`, `tooling/test_shor_kernel.py`,
   `tooling/test_hft_kernel.py`, `tooling/test_swap_test_kernel.py`,

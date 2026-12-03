@@ -1,0 +1,56 @@
+# Task: controlled increment mod 2^n
+
+The first task of the kernel-optimisation loop planned in #298: add a coin qubit to an n-qubit
+position register, mod 2^n. A model proposes rewrites of the kernel,
+[`tooling/kernel_opt/evaluate.py`](../../evaluate.py) checks and scores each one, and a
+candidate that passes its held-out check at every width is recorded, with the baselines, in
+[`docs/estimates/certified-kernels.json`](../../../../docs/estimates/certified-kernels.json).
+
+## The specification
+
+[`task.json`](task.json) owns it:
+
+- **What:** position becomes (position + coin) mod 2^n. The coin is unchanged, and every qubit
+  the operation allocates is back in |0> when it is released.
+- **Registers:** `coin` (1 qubit) and `position` (n qubits), big-endian, as problem 18's
+  `IncrementSite`: `position[0]` is the most significant bit.
+- **Candidate contract:** `operation ControlledIncrement(coin : Qubit, position : Qubit[]) : Unit`
+  in `src/Main.qs`, called as `Main.ControlledIncrement(coin[0], position)`.
+- **Widths:** checked at n = 2 to 10 and scored at n = 16. Certification tests every input at
+  every width, the 131,072 at n = 16 included, because the policy's exhaustive limit is 2^17.
+- **Circuit model:** X and SWAP gates with any number of controls, and nothing else.
+- **Cost model:** T x Q at n = 16, where T counts Toffoli gates in the qdk trace and Q is the
+  peak number of qubits, the measure of Gu, Kemeny, Yelin and Lukin (arXiv:2610.22367v1, Eq. 22).
+- [`reference.py`](reference.py) is what every entry is checked against.
+
+## Why this kernel
+
+Few kernels in this repository qualify. The evaluator certifies only operations that map basis
+states to basis states with X and SWAP gates, which rules out every rotation, phase oracle and
+measurement. Problem 18's walk shifts its walker with `IncrementSite` under the Controlled
+functor, a cascade of multi-controlled X gates whose Toffoli count grows with the square of the
+width once qdk decomposes them into Toffolis (see the record). At the 2 position qubits problem 18
+uses it is the cheaper of the two baselines, so the task asks the question at a width where the
+construction matters, and says so in its notes.
+
+## Baselines
+
+- **This repository's kernel:** `Controlled Main.IncrementSite([coin[0]], position)` in
+  `problems/18_photovoltaics/qsharp`, read where it is. Nothing here edits a file under
+  `problems/`.
+- **Published:** the clean-ancilla prefix-AND ladder of Khattar and Gidney, rebuilt in
+  [`baselines/clean_ancilla_ladder`](baselines/clean_ancilla_ladder/README.md), whose README
+  gives the attribution.
+
+## Recording an entry
+
+```bash
+python -m tooling.kernel_opt.record certify --task controlled_increment --baseline clean-ancilla-ladder
+python -m tooling.kernel_opt.record certify --task controlled_increment \
+    --candidate tooling/kernel_opt/tasks/controlled_increment/candidates/<id> --id <id> --label "<what it is>"
+```
+
+`certify` runs the held-out check at every width. A candidate gets one attempt per width, logged
+before it runs, and a failed or interrupted attempt bars those sources for good, so certify only a
+candidate that has passed the loop. An edited candidate is a new one. The OpenEvolve adapter that
+proposes candidates is in [`tooling/kernel_opt/openevolve`](../../openevolve/README.md).

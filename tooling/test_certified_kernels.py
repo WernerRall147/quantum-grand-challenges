@@ -1,0 +1,138 @@
+"""docs/estimates/certified-kernels.json must say only what the files it names and a re-run show.
+
+The record holds the certified counts of the kernels the optimisation loop planned in #298 works on.
+It must match its schema, and certified-kernels.md must be what it renders to. tooling/kernel_opt/
+record.py's `check` finds what is wrong without a simulator: a source whose hash is not the one
+recorded, a published baseline without its attribution, a G_TQ that is not the ratio of recorded
+counts, an entry without exactly one passed held-out attempt in the attempts log, counts that are
+not the attempt's, and a claim the record cannot support. Each of those is watched failing here,
+on a copy of the record changed the way the check guards against. Then every entry runs through the
+evaluator again: every input at each width it is checked at, and inputs drawn from a fresh seed at
+the scoring width, whose counts and gates must equal the record's. QGC_RECHECK_EXHAUSTIVE=1 tests
+every input at the scoring width too, which takes about two minutes.
+"""
+
+from __future__ import annotations
+
+import copy
+import json
+import os
+import sys
+from pathlib import Path
+
+import jsonschema
+import pytest
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(REPO_ROOT))
+
+from tooling.kernel_opt import record  # noqa: E402
+
+RECORD = json.loads(record.RESULTS.read_text(encoding="utf-8"))
+ATTEMPTS = record.read_attempts()
+LADDER, OURS = "clean-ancilla-ladder", "problem-18-increment-site"
+
+
+def entry(document: dict, entry_id: str) -> dict:
+    return next(e for task in document["tasks"] for e in task["entries"] if e["id"] == entry_id)
+
+
+def at(document: dict, entry_id: str, width: int) -> dict:
+    return next(result for result in entry(document, entry_id)["results"] if result["width"] == width)
+
+
+def test_the_record_matches_its_schema():
+    schema = json.loads(record.SCHEMA.read_text(encoding="utf-8"))
+    jsonschema.Draft7Validator.check_schema(schema)
+    jsonschema.Draft7Validator(schema).validate(RECORD)
+
+
+def test_the_markdown_is_what_the_record_renders_to():
+    assert record.MARKDOWN.read_text(encoding="utf-8") == record.render_markdown(RECORD), (
+        "docs/estimates/certified-kernels.md is not what its JSON renders to. Run "
+        "`python -m tooling.kernel_opt.record render`.")
+
+
+def test_the_record_passes_every_check():
+    assert {task["id"] for task in RECORD["tasks"]} == {"controlled-increment"}
+    assert {e["id"] for task in RECORD["tasks"] for e in task["entries"]} >= {LADDER, OURS}
+    assert record.check(RECORD, ATTEMPTS) == []
+
+
+def _toffoli_plus_one(document, attempts):
+    # Changed consistently, T x Q and the comparison too, so only the attempts log can tell.
+    result = at(document, LADDER, 16)
+    result["toffoli"] += 1
+    result["tq"] = result["toffoli"] * result["qubits"]
+    comparison = document["tasks"][0]["comparisons"][0]
+    comparison["entry_tq"] = result["tq"]
+    comparison["g_tq"] = round(comparison["against_tq"] / result["tq"], 6)
+
+
+def _changed_source(document, attempts):
+    entry(document, LADDER)["sources"][1]["sha256"] = "0" * 64
+
+
+def _removed_attribution(document, attempts):
+    entry(document, LADDER)["attribution"] = None
+
+
+def _certified_after_a_failed_attempt(document, attempts):
+    candidate = at(document, LADDER, 16)["candidate"]
+    first = next(i for i, a in enumerate(attempts) if a["candidate"] == candidate)
+    failed = [dict(attempts[first]), {**attempts[first + 1], "accepted": False, "reason": "FAILED on 1 of 131072"}]
+    attempts[first:first] = failed
+
+
+def _mistyped_g_tq(document, attempts):
+    document["tasks"][0]["comparisons"][0]["g_tq"] = 7.3
+
+
+def _claim_word(document, attempts):
+    entry(document, LADDER)["label"] += ", a quantum advantage"
+
+
+def _sampled_called_exhaustive(document, attempts):
+    at(document, LADDER, 16)["correctness"]["k"] = 7000
+
+
+def _width_left_out(document, attempts):
+    entry(document, LADDER)["results"].pop()
+
+
+@pytest.mark.parametrize("tamper, expected", [
+    pytest.param(_toffoli_plus_one, "not the held-out attempt's T = 30", id="toffoli-plus-one"),
+    pytest.param(_changed_source, "is not the file's", id="changed-source"),
+    pytest.param(_removed_attribution, "needs its attribution's source", id="removed-attribution"),
+    pytest.param(_certified_after_a_failed_attempt, "not one attempt and its result", id="after-a-failed-attempt"),
+    pytest.param(_mistyped_g_tq, "G_TQ 7.3 is not 6975 / 960 = 7.265625", id="mistyped-g-tq"),
+    pytest.param(_claim_word, "the record says 'advantage'", id="claim-word"),
+    pytest.param(_sampled_called_exhaustive, "an exhaustive check tests all 131072 inputs", id="sampled-called-exhaustive"),
+    pytest.param(_width_left_out, "not at every width of the task", id="width-left-out"),
+])
+def test_each_check_fails_on_what_it_guards_against(tamper, expected):
+    document, attempts = copy.deepcopy(RECORD), copy.deepcopy(ATTEMPTS)
+    tamper(document, attempts)
+    found = record.check(document, attempts)
+    assert any(expected in problem for problem in found), found
+
+
+def test_every_entry_holds_when_run_again():
+    problems, ran = record.recheck(RECORD, exhaustive=os.environ.get("QGC_RECHECK_EXHAUSTIVE") == "1")
+    assert not problems, "\n".join(problems)
+    results = [result for task in RECORD["tasks"] for e in task["entries"] for result in e["results"]]
+    assert len(ran) == len(results)
+    # The scoring width is checked on inputs drawn from a fresh seed each time, so each run is new evidence.
+    if os.environ.get("QGC_RECHECK_EXHAUSTIVE") != "1":
+        assert all(", seed " in line for line in ran if "at n = 16" in line), ran
+
+
+def test_a_recheck_finds_counts_the_trace_no_longer_gives():
+    """The recheck compares with the record, so a record that claims too few Toffolis fails it."""
+    document = copy.deepcopy(RECORD)
+    task = document["tasks"][0]
+    task["entries"] = [entry(document, LADDER)]
+    task["entries"][0]["results"] = [r for r in task["entries"][0]["results"] if r["width"] == 3]
+    task["entries"][0]["results"][0]["toffoli"] -= 1
+    problems, _ = record.recheck(document)
+    assert len(problems) == 1 and "the trace now gives T = 4" in problems[0], problems

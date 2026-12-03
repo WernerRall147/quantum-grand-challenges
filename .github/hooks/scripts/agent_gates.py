@@ -562,22 +562,33 @@ DEPLOY_WORKFLOW = re.compile(r"deploy", re.I)
 EVALUATOR_CHANGE = "evaluator-change"
 
 
-def adds_evaluator_change(toks: list[str], joined: str) -> bool:
-    """Whether a gh command puts the evaluator-change label on an issue or pull request. Removing it,
-    listing by it, reading labels and creating the label are left alone."""
-    if re.search(r"\b(pr|issue) (edit|create)\b", joined):
-        for index, token in enumerate(toks):
-            option, _, attached = token.partition("=")
-            if option in ("--add-label", "--label", "-l"):
-                value = attached or (toks[index + 1] if index + 1 < len(toks) else "")
-                if EVALUATOR_CHANGE in (label.strip() for label in value.split(",")):
-                    return True
-    if not any(re.search(r"issues/\d+/labels/?$", t) for t in toks):
-        return False
-    method = next((toks[i + 1].upper() for i, t in enumerate(toks[:-1]) if t in ("-X", "--method")),
-                  next((t.partition("=")[2].upper() for t in toks if t.startswith("--method=")), None))
+def adds_evaluator_change(toks: list[str]) -> bool:
+    """Whether a gh command puts the evaluator-change label on an issue or pull request; gh matches
+    label names ignoring case. Removing it, listing by it, reading labels and creating the label are
+    left alone. A label read from a file, with --input, cannot be seen here."""
+    group = next((i for i, t in enumerate(toks) if t in ("pr", "issue")), None)
+    if group is not None:
+        rest, i = toks[group + 1:], 0
+        while i < len(rest) and rest[i].startswith("-"):
+            i += 2 if rest[i] in ("-R", "--repo") else 1
+        if i < len(rest) and rest[i] in ("edit", "create"):
+            for index, token in enumerate(toks):
+                option, _, attached = token.partition("=")
+                if option in ("--add-label", "--label", "-l"):
+                    value = attached or (toks[index + 1] if index + 1 < len(toks) else "")
+                    if EVALUATOR_CHANGE in (label.strip().lower() for label in value.split(",")):
+                        return True
+    method = None
+    for index, token in enumerate(toks):
+        if token in ("-X", "--method") and index + 1 < len(toks):
+            method = toks[index + 1].upper()
+        elif token.startswith("--method=") or (token.startswith("-X") and len(token) > 2):
+            method = token.partition("=")[2].upper() if token.startswith("--") else token[2:].upper()
     fields = any(t.split("=")[0] in ("-f", "-F", "--field", "--raw-field", "--input") for t in toks)
-    return (method in ("POST", "PUT") or (method is None and fields)) and any(EVALUATOR_CHANGE in t for t in toks)
+    sets_labels = any(re.search(r"issues/\d+/labels/?$", t) for t in toks) and \
+        (method in ("POST", "PUT") or (method is None and fields))
+    updates_issue = any(re.search(r"issues/\d+/?$", t) for t in toks) and method == "PATCH"
+    return (sets_labels or updates_issue) and any(EVALUATOR_CHANGE in t.lower() for t in toks)
 
 
 def github_problem(toks: list[str]) -> str | None:
@@ -589,7 +600,7 @@ def github_problem(toks: list[str]) -> str | None:
     joined = " ".join(words)
     if re.search(r"\bpr merge\b", joined) or any(re.search(r"pulls/\d+/merge", t) for t in toks):
         return "a person merges pull requests here; leave it ready for review instead"
-    if adds_evaluator_change(toks, joined):
+    if adds_evaluator_change(toks):
         return (f"a maintainer adds the {EVALUATOR_CHANGE} label, having reviewed the change to the kernel "
                 f"evaluator; leave it for them")
     dispatches = any(re.search(r"actions/workflows/[^/]*deploy[^/]*/dispatches", t, re.I) for t in toks)

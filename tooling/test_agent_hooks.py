@@ -153,6 +153,10 @@ DENY = [
     "gh pr create --title t --body b --label evaluator-change",
     "gh api -X POST repos/WernerRall147/quantum-grand-challenges/issues/321/labels -f 'labels[]=evaluator-change'",
     "gh api repos/WernerRall147/quantum-grand-challenges/issues/321/labels -f labels[]=evaluator-change",
+    # gh matches label names ignoring case, takes -R before the subcommand, and an issue's update sets labels.
+    "gh pr edit 321 --add-label Evaluator-Change",
+    "gh pr -R WernerRall147/quantum-grand-challenges edit 321 --add-label evaluator-change",
+    "gh api -X PATCH repos/WernerRall147/quantum-grand-challenges/issues/321 -f 'labels[]=evaluator-change'",
     # Fifteenth review round: moving a protected path out of place.
     "mv docs/paper /tmp/paper",
     "git mv docs/paper/methodology-paper.md docs/old.md",
@@ -230,6 +234,8 @@ ALLOW = [
     "gh api repos/WernerRall147/quantum-grand-challenges/issues/321/labels --jq '.[].name'",
     "gh api -X DELETE repos/WernerRall147/quantum-grand-challenges/issues/321/labels/evaluator-change",
     "gh label create evaluator-change --description 'a maintainer has reviewed a change to the kernel evaluator'",
+    "gh pr edit 321 --body 'do not add evaluator-change yet'",
+    "gh pr -R WernerRall147/quantum-grand-challenges view 321 --json labels --jq '.labels[].name'",
     "python -m pytest -q 2>&1",
     "rm build.log 2>&1",
     "echo done >&2",

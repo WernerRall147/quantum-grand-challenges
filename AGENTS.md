@@ -99,7 +99,8 @@ Measured on a developer laptop; CI runners have been somewhat faster.
    image ships, the API. Do not run deploy workflows from an agent session, and do not merge pull
    requests: a person does. The hook denies `gh pr merge` and dispatching a deploy workflow. Nor
    add the `evaluator-change` label, a maintainer's sign-off on a change to the kernel evaluator
-   (`tooling/kernel_opt/tasks/controlled_increment/README.md`); the hook denies adding it with `gh`.
+   (`tooling/kernel_opt/tasks/controlled_increment/README.md`); the hook denies the usual `gh`
+   commands that add it, though not every route.
    Never commit secrets.
 8. **Style.** Plain language, no em dashes, comments only where code needs explaining.
 

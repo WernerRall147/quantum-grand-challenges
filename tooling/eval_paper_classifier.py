@@ -16,7 +16,8 @@ inform a verdict is the over-claim rate: WEAK papers called STRONG.
 Abstracts come from the search index by default, or from the public arXiv API with
 --source arxiv, which needs no Azure access. --classifier decision scores
 Microsoft-Decision-1.1 (see tooling/decision_model.py and ADR-0004) and needs
-QGC_DECISION_ENDPOINT and QGC_DECISION_DEPLOYMENT. Exits non-zero if the over-claim rate
+QGC_DECISION_ENDPOINT and QGC_DECISION_DEPLOYMENT, plus QGC_DECISION_SUBSCRIPTION when the
+az CLI's default account cannot reach the resource. Exits non-zero if the over-claim rate
 exceeds the threshold.
 """
 

@@ -9,7 +9,10 @@ threshold. All hermetic: the transport is a stub, never the live API.
 
 from __future__ import annotations
 
+import io
+import json
 import sys
+import urllib.error
 from pathlib import Path
 
 import pytest
@@ -76,6 +79,37 @@ class TestRequest:
         def refuse(_body):
             raise AssertionError("called the API for an empty paper")
         assert decide_speedup("", "  ", refuse, "d") is None
+
+
+class TestRateLimit:
+    """The deployment allows 50 requests a minute and the eval sends 358."""
+
+    @staticmethod
+    def urlopen_failing(times, headers):
+        calls = []
+
+        def urlopen(request, timeout):
+            calls.append(request)
+            if len(calls) <= times:
+                raise urllib.error.HTTPError(request.full_url, 429, "Too Many Requests", headers, None)
+            return io.BytesIO(json.dumps(answer(WEAK, 0.9)).encode("utf-8"))
+        return urlopen, calls
+
+    def test_a_429_is_retried_after_the_delay_it_asks_for(self, monkeypatch):
+        urlopen, calls = self.urlopen_failing(1, {"Retry-After": "3"})
+        monkeypatch.setattr(decision_model.urllib.request, "urlopen", urlopen)
+        sleeps = []
+        send = decision_model.azure_transport("https://x", token=lambda: "t", sleep=sleeps.append)
+        assert read_choice(send({})).choice == WEAK
+        assert sleeps == [3.0] and len(calls) == 2
+
+    def test_a_429_that_never_clears_is_an_error(self, monkeypatch):
+        urlopen, calls = self.urlopen_failing(99, {})
+        monkeypatch.setattr(decision_model.urllib.request, "urlopen", urlopen)
+        send = decision_model.azure_transport("https://x", token=lambda: "t", sleep=lambda s: None)
+        with pytest.raises(DecisionAPIError, match="429"):
+            send({})
+        assert len(calls) == decision_model.MAX_ATTEMPTS
 
 
 class TestEvalExitCode:

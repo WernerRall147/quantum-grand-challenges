@@ -10,8 +10,9 @@ The request shape is Microsoft's: POST {endpoint}/providers/microsoft/v1/systemo
 deployment name, a state and typed questions
 (https://learn.microsoft.com/en-us/azure/foundry/foundry-models/how-to/use-foundry-models-microsoft-decision).
 That page documents a choice answer's `choice` field. The `confidence` field read here is
-documented only by other providers of the same System One protocol, so a response without
-it abstains rather than decides.
+documented by other providers of the same System One protocol and was returned by Microsoft's
+endpoint on every call of the 2026-12-03 run; a response without it still abstains rather than
+decides.
 """
 
 from __future__ import annotations
@@ -19,7 +20,9 @@ from __future__ import annotations
 import json
 import math
 import os
+import subprocess
 import sys
+import time
 import urllib.error
 import urllib.request
 from dataclasses import dataclass, field
@@ -36,9 +39,14 @@ from agents.classifier.paper_classifier import (  # noqa: E402
 
 ENDPOINT_ENV = "QGC_DECISION_ENDPOINT"
 DEPLOYMENT_ENV = "QGC_DECISION_DEPLOYMENT"
+# Optional: take the token from the az CLI account that owns this subscription.
+SUBSCRIPTION_ENV = "QGC_DECISION_SUBSCRIPTION"
 API_PATH = "/providers/microsoft/v1/systemone"
 TOKEN_SCOPE = "https://cognitiveservices.azure.com/.default"
 QUESTION = "speedup"
+# A GlobalStandard deployment at capacity 50 allows 50 requests a minute, so a full run
+# meets 429s; each is retried after the delay the service asks for.
+MAX_ATTEMPTS = 6
 
 # The same three classes the phrase matcher returns, so the two are scored identically.
 # INDETERMINATE is an option rather than a fallback because Microsoft's guidance is to offer
@@ -139,34 +147,75 @@ def decide_speedup(title: str, abstract: str, transport: Transport,
     return read_choice(transport(speedup_request(deployment, title, abstract)))
 
 
-def azure_transport(endpoint: str, timeout: float = 60.0) -> Transport:
-    """POST to a Foundry resource's decision endpoint with a Microsoft Entra ID token."""
+def default_token() -> Callable[[], str]:
     from azure.identity import DefaultAzureCredential
 
     credential = DefaultAzureCredential()
+    return lambda: credential.get_token(TOKEN_SCOPE).token
+
+
+def cli_token(subscription: str) -> Callable[[], str]:
+    """A token from the az CLI account that owns this subscription.
+
+    DefaultAzureCredential takes the CLI's default account, which on a machine signed in to
+    several tenants is often not the one that can reach the Foundry resource.
+    """
+    cached: dict[str, Any] = {}
+
+    def token() -> str:
+        if cached.get("expires_on", 0) - time.time() < 300:
+            out = subprocess.run(
+                ["az", "account", "get-access-token", "--subscription", subscription,
+                 "--resource", "https://cognitiveservices.azure.com",
+                 "--query", "{t:accessToken,e:expires_on}", "-o", "json"],
+                capture_output=True, text=True, shell=os.name == "nt", check=False)
+            if out.returncode != 0:
+                raise DecisionAPIError(f"az could not get a token: {out.stderr.strip()[:300]}")
+            data = json.loads(out.stdout)
+            cached.update(token=data["t"], expires_on=float(data["e"]))
+        return cached["token"]
+
+    return token
+
+
+def _retry_after(exc: urllib.error.HTTPError, attempt: int) -> float:
+    header = exc.headers.get("Retry-After") if exc.headers else None
+    try:
+        return float(header)
+    except (TypeError, ValueError):
+        return min(60.0, 2.0 * 2 ** attempt)
+
+
+def azure_transport(endpoint: str, token: Callable[[], str], timeout: float = 60.0,
+                    sleep: Callable[[float], None] = time.sleep) -> Transport:
+    """POST to a Foundry resource's decision endpoint with a Microsoft Entra ID token."""
     url = endpoint.rstrip("/") + API_PATH
 
     def send(body: dict) -> dict:
-        token = credential.get_token(TOKEN_SCOPE).token
-        request = urllib.request.Request(
-            url,
-            data=json.dumps(body).encode("utf-8"),
-            headers={
-                "Authorization": f"Bearer {token}",
-                "Content-Type": "application/json",
-                "Accept": "application/json",
-            },
-            method="POST",
-        )
-        try:
-            with urllib.request.urlopen(request, timeout=timeout) as response:
-                return json.loads(response.read())
-        except urllib.error.HTTPError as exc:
-            raise DecisionAPIError(f"decision API returned HTTP {exc.code}") from exc
-        except urllib.error.URLError as exc:
-            raise DecisionAPIError(f"could not reach the decision API: {exc.reason}") from exc
-        except (json.JSONDecodeError, UnicodeDecodeError) as exc:
-            raise DecisionAPIError("decision API returned invalid JSON") from exc
+        data = json.dumps(body).encode("utf-8")
+        for attempt in range(MAX_ATTEMPTS):
+            request = urllib.request.Request(
+                url,
+                data=data,
+                headers={
+                    "Authorization": f"Bearer {token()}",
+                    "Content-Type": "application/json",
+                    "Accept": "application/json",
+                },
+                method="POST",
+            )
+            try:
+                with urllib.request.urlopen(request, timeout=timeout) as response:
+                    return json.loads(response.read())
+            except urllib.error.HTTPError as exc:
+                if exc.code != 429 or attempt == MAX_ATTEMPTS - 1:
+                    raise DecisionAPIError(f"decision API returned HTTP {exc.code}") from exc
+                sleep(_retry_after(exc, attempt))
+            except urllib.error.URLError as exc:
+                raise DecisionAPIError(f"could not reach the decision API: {exc.reason}") from exc
+            except (json.JSONDecodeError, UnicodeDecodeError) as exc:
+                raise DecisionAPIError("decision API returned invalid JSON") from exc
+        raise DecisionAPIError("unreachable")
 
     return send
 
@@ -178,4 +227,6 @@ def transport_from_env() -> tuple[Transport, str]:
         raise DecisionAPIError(
             f"set {ENDPOINT_ENV} to the Foundry resource endpoint and {DEPLOYMENT_ENV} to "
             "the Microsoft-Decision-1.1 deployment name")
-    return azure_transport(endpoint), deployment
+    subscription = os.environ.get(SUBSCRIPTION_ENV)
+    token = cli_token(subscription) if subscription else default_token()
+    return azure_transport(endpoint, token), deployment

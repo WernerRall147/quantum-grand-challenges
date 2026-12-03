@@ -94,7 +94,9 @@ option 3 left for a future ADR.
   matcher's classes. It rejects an option that was not offered. It abstains when the model
   chooses INDETERMINATE, when it reports no confidence, and when the confidence is below the
   threshold. Microsoft's page documents the `choice` field. The `confidence` field is documented
-  only by other providers of the same System One protocol, so a missing one means abstain.
+  by other providers of the same System One protocol, and Microsoft's endpoint returned it, with
+  per-option `probabilities`, on every call of the 2026-12-03 run. A missing one still means
+  abstain.
 - `tooling/eval_paper_classifier.py --classifier decision` scores it on the 358 labelled papers,
   sweeps several confidence thresholds from one set of calls, prints the first raw answer so the
   response shape can be checked, and judges its exit code at the operating threshold
@@ -108,17 +110,53 @@ option 3 left for a future ADR.
   measure it against.
 
 The resource this needs is one Microsoft-Decision-1.1 deployment, `GlobalStandard`, model
-version 1, on the existing Foundry resource. A person with Cognitive Services Contributor on that
-resource creates it, using the command on the Learn page, and supplies its endpoint and name as
-`QGC_DECISION_ENDPOINT` and `QGC_DECISION_DEPLOYMENT`. No workflow creates or calls it.
+version 1, on the existing Foundry resource. It exists: `decision-1-1` on
+`admin-mo1q7owo-eastus2`, created on 2026-12-03 at capacity 50, which Azure turned into limits of
+50 requests and 50,000 tokens a minute. The transport retries a 429 after the delay the service
+asks for. The run reads `QGC_DECISION_ENDPOINT` and `QGC_DECISION_DEPLOYMENT`, and
+`QGC_DECISION_SUBSCRIPTION` when the az CLI's default account is not the one that can reach the
+resource. No workflow creates or calls it.
+
+## Result of the first run
+
+Run on 2026-12-03 with
+`python tooling/eval_paper_classifier.py --source arxiv --classifier decision`: 358 papers
+scored, none unavailable, 841 seconds including the rate limit.
+
+| Classifier | Abstained | Correct when decided | WEAK read as STRONG | STRONG read as WEAK |
+|---|---|---|---|---|
+| Phrase matcher | 310/358 | 43/48 | 2/119 | 3/239 |
+| Decision-1.1, confidence of at least 0.90 (operating) | 299/358 | 48/59 | 3/119 | 8/239 |
+| Decision-1.1, confidence of at least 0.95 | 308/358 | 42/50 | 1/119 | 7/239 |
+| Decision-1.1, any confidence | 234/358 | 98/124 | 8/119 | 18/239 |
+
+At the operating threshold it fails the bar below: 3 over-claims against at most 2. The 0.95 row
+meets both numbers, but that threshold was picked after seeing these results on this same set,
+it is less accurate when it decides (42/50 against 43/48), and it reads 7 STRONG papers as WEAK
+where the phrase matcher reads 3. **The phrase matcher stays.**
+
+The three over-claims at 0.90 and above are not misreadings. Each abstract claims more than a
+polynomial speedup: 0908.3066 says its algorithm "can achieve exponential speed-ups over the best
+possible classical algorithm" for some input distributions, 1101.0796 is titled "Super-Polynomial
+Quantum Speed-ups for Boolean Evaluation Trees with Hidden Structure", and 2004.11086 claims
+O(poly(log d)) against the O(poly(d)) of computing a gradient classically. The Zoo labels each
+reference with the class of the algorithm that cites it, and all three are cited by algorithms
+the Zoo lists as polynomial. So the labelled set measures agreement with the Zoo's algorithm-level
+class, not whether a classifier reads the paper's own claim correctly, and the over-claim count
+cannot separate those for either classifier. A paper-level labelled subset is the follow-up any
+further comparison needs.
 
 ## Consequences
 
-- The paper classifier gets a measured challenger without any change to production.
+- The paper classifier got a measured challenger without any change to production, and kept its
+  place.
 - The eval gains a source that needs no Azure access. A Search failure now prints its actual
   error: on 2026-12-03 it was "Authentication token failed validation", where every read
-  failing used to print as "not in index".
-- One more Azure deployment to keep or remove, at negligible running cost for offline runs.
+  failing used to print as "not in index". The cause was the CLI's default account being in
+  another tenant; with a token for the account that owns the subscription, the index answered
+  HTTP 200 with 5,154 documents.
+- One more Azure deployment, `decision-1-1`, billed per token and so idle at no cost, kept for
+  re-measuring when the model changes.
 - A result is tied to the model version that produced it. When Microsoft rebases the model, the
   eval must be re-run before any earlier result is relied on.
 - Adoption, if it happens, changes what an optional, default-off context block says. It does
@@ -131,12 +169,14 @@ resource creates it, using the command on the Learn page, and supplies its endpo
   confidence, and judging the exit code at the most lenient threshold.
 - `python tooling/eval_paper_classifier.py --source arxiv` reproduces the phrase matcher's
   baseline: 310 of 358 abstained, 43 of 48 correct when decided, 2 of 119 WEAK read as STRONG.
-- After the deployment exists, the pull request that proposes adopting it records the output of
-  `python tooling/eval_paper_classifier.py --source arxiv --classifier decision`, including the
-  raw answer it prints. Adopt only if, at the operating threshold, it reads no more than 2 of 119
-  WEAK papers as STRONG and abstains on fewer than 310 of 358.
-- By 2027-03-03, three months from now, either that run is recorded, or this ADR is marked
-  Rejected and `tooling/decision_model.py` is removed with its test.
+- The first live run is recorded above. It did not meet the bar: at the operating threshold it
+  read 3 of 119 WEAK papers as STRONG against at most 2, so the phrase matcher stays. A later run
+  may adopt it only if, at a threshold fixed before the run, it reads no more than 2 of 119 WEAK
+  papers as STRONG and abstains on fewer than 310 of 358, or meets an equivalent bar on a
+  paper-level labelled set.
+- Re-run it when Microsoft rebases the model or changes its version. If neither happens and no
+  paper-level set exists by 2027-06-03, six months from now, remove `tooling/decision_model.py`,
+  its test and the `decision-1-1` deployment.
 
 ## Links
 

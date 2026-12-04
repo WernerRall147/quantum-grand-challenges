@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import math
 import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -287,6 +288,22 @@ def test_it_is_exhaustive_when_there_are_at_most_k_inputs(tmp_path):
     # The default seed is a public function of the sources, so the bound comes with its condition.
     assert "which anyone can compute" in sampled.outcome()
     assert "numerical tolerance" in every.outcome() and "numerical tolerance" in sampled.outcome()
+
+
+def test_each_input_costs_the_same_however_many_come_before_it(tmp_path):
+    """Exhaustive checks of 2^10 and 2^13 inputs. Each input was run as an expression string, which
+    the interpreter compiled anew, so each run took longer than the last and eight times the inputs
+    took about fifty times as long: a 17-qubit domain, which tooling/kernel_opt certifies
+    exhaustively, would have taken hours. A ratio, not a time, so a slow runner does not fail it."""
+    root = project(tmp_path, COPY)
+    took = {}
+    for width in (10, 13):
+        registers = Registers(inputs={"x": width}, outputs={"y": width})
+        start = time.perf_counter()
+        result = verify_reversible(root, "Main.Copy(x, y)", registers, lambda v: {"y": v["x"]}, k=1 << width, delta=1e-3)
+        took[width] = time.perf_counter() - start
+        assert (result.passed, result.exhaustive, result.k) == (True, True, 1 << width), result.report()
+    assert took[13] < 16 * took[10], f"8x the inputs took {took[13] / took[10]:.1f}x as long: {took}"
 
 
 def test_the_bound_is_eq_20():

@@ -4,8 +4,9 @@ tooling/sota_watch.py turns arXiv results into one GitHub issue for a person to 
 Its failures would be quiet ones: a query that returns nothing reads as a quiet week, a known
 paper listed again every week teaches people to skip the issue, and a run that fetched nothing
 could still overwrite last week's list. Everything here is offline. The feeds in
-tooling/fixtures/sota_watch/ are real arXiv responses recorded on 2026-10-18 (arXiv metadata is
-CC0); each feed's <title> echoes the query and window it answered.
+tooling/fixtures/sota_watch/ are real arXiv responses recorded on 2026-10-18, and the Lean feed for
+5 to 8 November on 2026-12-04 (arXiv metadata is CC0); each feed's <title> echoes the query and
+window it answered.
 """
 
 from __future__ import annotations
@@ -16,6 +17,7 @@ import re
 import subprocess
 import sys
 import urllib.error
+import xml.etree.ElementTree as ET
 from datetime import date, datetime, timezone
 from pathlib import Path
 
@@ -35,6 +37,7 @@ from knowledge.ingest import arxiv_ingester  # noqa: E402  sota_watch put the re
 LLM_LIVE_WINDOW = FIXTURES / "llm-guided-discovery_2026-10-14_2026-10-17.xml"
 LLM_OVERLAP = FIXTURES / "llm-guided-discovery_2026-10-12_2026-10-13.xml"
 LEAN_OVERLAP = FIXTURES / "lean-formal-verification_2026-10-12_2026-10-13.xml"
+LEAN_COMMENT_ONLY = FIXTURES / "lean-formal-verification_2026-11-05_2026-11-08.xml"
 EMPTY = FIXTURES / "femoco-iron-sulfur_2026-10-14_2026-10-17.xml"
 ERROR = FIXTURES / "error_malformed-id.xml"
 REGISTER = FIXTURES / "register.json"
@@ -354,6 +357,27 @@ def test_what_each_topic_bears_on_exists():
                     item["where"] not in (REPO / item["path"]).read_text(encoding="utf-8"):
                 problems.append(f"{where} has no {item['where']}")
     assert not problems, problems
+
+
+def test_the_lean_topic_finds_a_formalisation_named_only_in_the_arxiv_comment():
+    """arXiv:2611.09773, a proof of the Aaronson-Ambainis conjecture with a Lean formalisation,
+    says so in its arXiv comment and nowhere in its title or abstract, so a query on abstracts
+    alone missed it. The recorded feed (2026-12-04) is arXiv's answer to the watchlist's query,
+    which the feed's <title> echoes; a changed query needs a newly recorded answer."""
+    [lean] = [t for t in WATCHLIST if t["id"] == "lean-formal-verification"]
+    feed = LEAN_COMMENT_ONLY.read_text(encoding="utf-8")
+    ns = dict(watch.NS, arxiv="http://arxiv.org/schemas/atom")
+    root = ET.fromstring(feed)
+    asked = re.fullmatch(r'arXiv Query: search_query=\( (.+)\) AND submittedDate:"202611050000 TO 202611082359"&.*',
+                         root.findtext("atom:title", namespaces=ns))
+    assert asked and asked.group(1) == lean["query"], "re-record the fixture for the changed query"
+    papers, _ = watch.parse_feed(feed)
+    [paper] = [p for p in papers if watch.base_id(p["arxiv_id"]) == "2611.09773"]
+    assert not re.search(r"\blean4?\b|mathlib|proof assistant|formally verified|formal verification",
+                         f"{paper['title']} {paper['abstract']}", re.I)
+    [entry] = [e for e in root.findall("atom:entry", ns)
+               if watch.base_id(e.findtext("atom:id", namespaces=ns).split("/abs/")[-1]) == "2611.09773"]
+    assert "Lean formalization" in entry.findtext("arxiv:comment", namespaces=ns)
 
 
 def test_workflow_runs_weekly_and_on_demand_with_least_privilege():

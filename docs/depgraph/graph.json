@@ -1,14 +1,14 @@
 {
   "repo_relative_root": ".",
   "counts": {
-    "tracked": 1379,
-    "code_files": 346,
-    "python": 272,
+    "tracked": 1387,
+    "code_files": 351,
+    "python": 275,
     "qsharp": 58,
-    "ts": 16,
-    "edges": 315,
-    "roots": 328,
-    "reachable": 371
+    "ts": 18,
+    "edges": 320,
+    "roots": 333,
+    "reachable": 378
   },
   "nodes": [
     ".github/hooks/scripts/agent_gates.py",
@@ -262,6 +262,7 @@
     "tooling/quantum_provenance.py",
     "tooling/reconcile_algorithm_zoo.py",
     "tooling/reporting/audit_azure_run_history_metrics.py",
+    "tooling/reporting/build_solution_library.py",
     "tooling/reporting/check_homepage_stats.py",
     "tooling/reporting/check_verification_matrix_freshness.py",
     "tooling/reporting/problem_runnable_correctness_audit.py",
@@ -312,9 +313,11 @@
     "tooling/test_qsharp_validation.py",
     "tooling/test_quantum_provenance.py",
     "tooling/test_quantum_readiness.py",
+    "tooling/test_quantum_safety.py",
     "tooling/test_repetition_code_formula.py",
     "tooling/test_script_claims.py",
     "tooling/test_shor_kernel.py",
+    "tooling/test_solution_library.py",
     "tooling/test_sota_watch.py",
     "tooling/test_stage_evidence.py",
     "tooling/test_submit_one_kernel.py",
@@ -356,7 +359,9 @@
     "website/pages/costs.tsx",
     "website/pages/evaluate.tsx",
     "website/pages/index.tsx",
-    "website/pages/problems/[problem].tsx"
+    "website/pages/library.tsx",
+    "website/pages/problems/[problem].tsx",
+    "website/pages/quantum-safety.tsx"
   ],
   "edges": [
     [
@@ -1304,6 +1309,14 @@
       "tooling/evidence_hashes.py"
     ],
     [
+      "tooling/reporting/build_solution_library.py",
+      "agents/evaluations/score_narrative.py"
+    ],
+    [
+      "tooling/reporting/build_solution_library.py",
+      "tooling/test_advantage_claims.py"
+    ],
+    [
       "tooling/reporting/check_homepage_stats.py",
       "agents/classifier/platform_router.py"
     ],
@@ -1444,6 +1457,10 @@
       "tooling/estimator_config.py"
     ],
     [
+      "tooling/test_solution_library.py",
+      "tooling/reporting/build_solution_library.py"
+    ],
+    [
       "tooling/test_sota_watch.py",
       "knowledge/ingest/arxiv_ingester.py"
     ],
@@ -1576,6 +1593,10 @@
       "website/data/resourceEstimates.json"
     ],
     [
+      "website/pages/library.tsx",
+      "website/data/solutionLibrary.json"
+    ],
+    [
       "website/pages/problems/[problem].tsx",
       "website/data/calibrationData.json"
     ],
@@ -1618,6 +1639,10 @@
     [
       "website/pages/problems/[problem].tsx",
       "website/data/vizManifest.json"
+    ],
+    [
+      "website/pages/quantum-safety.tsx",
+      "website/data/quantumSafety.json"
     ]
   ]
 }

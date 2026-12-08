@@ -114,9 +114,11 @@
     "tooling/test_qsharp_validation.py",
     "tooling/test_quantum_provenance.py",
     "tooling/test_quantum_readiness.py",
+    "tooling/test_quantum_safety.py",
     "tooling/test_repetition_code_formula.py",
     "tooling/test_script_claims.py",
     "tooling/test_shor_kernel.py",
+    "tooling/test_solution_library.py",
     "tooling/test_sota_watch.py",
     "tooling/test_stage_evidence.py",
     "tooling/test_submit_one_kernel.py",
@@ -141,7 +143,9 @@
     "website/pages/costs.tsx",
     "website/pages/evaluate.tsx",
     "website/pages/index.tsx",
-    "website/pages/problems/[problem].tsx"
+    "website/pages/library.tsx",
+    "website/pages/problems/[problem].tsx",
+    "website/pages/quantum-safety.tsx"
   ],
   "qsharp": [
     "libs/common/src/Utils.qs",
@@ -368,6 +372,7 @@
     "tooling/provision_foundry_agent.py",
     "tooling/reconcile_algorithm_zoo.py",
     "tooling/reporting/audit_azure_run_history_metrics.py",
+    "tooling/reporting/build_solution_library.py",
     "tooling/reporting/check_homepage_stats.py",
     "tooling/reporting/check_verification_matrix_freshness.py",
     "tooling/reporting/problem_runnable_correctness_audit.py",

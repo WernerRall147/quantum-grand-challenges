@@ -44,6 +44,7 @@ One file owns each fact; everything else links to it.
 | Operational runbook, failure modes | `docs/AzureFriday/README.md` |
 | Maturity stage distribution | `docs/objective-kpis.json` |
 | Results from the literature that bear on this repository, with their conditions | `knowledge/data/frontier_results.json` |
+| Certified logical counts of reversible Q# kernels, with how each was checked | `docs/estimates/certified-kernels.json` |
 
 ## Prefer a check to a correction
 

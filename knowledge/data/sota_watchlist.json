@@ -106,7 +106,7 @@
     {
       "id": "lean-formal-verification",
       "title": "Formal verification of quantum algorithms in Lean",
-      "query": "(abs:Lean OR abs:Lean4 OR abs:Mathlib OR abs:\"proof assistant\" OR abs:\"formally verified\" OR abs:\"formal verification\") AND cat:quant-ph",
+      "query": "(abs:Lean OR abs:Lean4 OR abs:Mathlib OR abs:\"proof assistant\" OR abs:\"formally verified\" OR abs:\"formal verification\" OR co:Lean OR co:Lean4 OR co:Mathlib) AND cat:quant-ph",
       "bears_on": [
         {
           "path": "formal/",

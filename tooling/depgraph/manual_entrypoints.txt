@@ -56,5 +56,11 @@ tooling/measure_corpus_decidability.py
 tooling/reconcile_algorithm_zoo.py
 tooling/validate_algorithm_index.py
 
+# === Kernel-optimisation loop (#298): loaded by path, not imported ===
+# The OpenEvolve pilot's starting program and evaluator, passed to openevolve-run by hand, and
+# each task's reference and baselines, which tooling/kernel_opt loads from the paths in task.json.
+tooling/kernel_opt/openevolve/
+tooling/kernel_opt/tasks/
+
 # === Agent hooks (run by the Copilot agent runtime from .github/hooks/agent-gates.json) ===
 .github/hooks/scripts/agent_gates.py

@@ -9,9 +9,10 @@ reading the state must be: an AND that reads its inputs with CheckZero passes ve
 every input with no gate in its circuit or trace. The scores are those of problem 09's multiplier by
 7 and problem 18's controlled increment on 8 qubits, as traced for the plan. A candidate written
 against its own loop draw passes the loop and fails the held-out check; a second held-out attempt
-is refused whatever the first returned, including one stopped for running too long, whose attempt
-is logged before its check starts; and a check leaves the caller's Q# interpreter alone. Problem
-files are read, never changed: the evaluator checks a copy.
+after a sampled check is refused whatever the first returned, and after a failed one too,
+including one stopped for running too long, whose attempt is logged before its check starts, while
+an exhaustive check that passed may be repeated; and a check leaves the caller's Q# interpreter
+alone. Problem files are read, never changed: the evaluator checks a copy.
 
 The reference functions below are loaded by name, from this file, in the evaluator's own process.
 """
@@ -226,12 +227,13 @@ def test_a_candidate_written_against_its_own_draw_passes_the_loop_and_fails_the_
 
 def test_a_candidate_gets_one_held_out_attempt_whatever_it_returned(tmp_path):
     """A second draw on the same candidate would let a wrong one be drawn for until it passes. The
-    log keys on the candidate's hash, so an edited candidate is a new one with an attempt of its own."""
+    log keys on the candidate's hash, so an edited candidate is a new one with an attempt of its own.
+    Four inputs drawn from eight, so the check is sampled."""
     root = project(tmp_path / "candidate", COPY)
-    task = spec("copy-3", "Main.Copy(x, y)", COPY_3, copy)
+    task = spec("copy-3", "Main.Copy(x, y)", COPY_3, copy, held_out_k=4, exhaustive_limit=1)
     log = tmp_path / "attempts.jsonl"
     first = certify(root, task, log)
-    assert first.accepted, first.reason
+    assert first.accepted and first.verification["method"] == "sampled", first.reason
     with pytest.raises(AttemptRefused, match="already had its held-out attempt"):
         certify(root, task, log)
     project(root, COPY + "// edited\n")
@@ -241,6 +243,22 @@ def test_a_candidate_gets_one_held_out_attempt_whatever_it_returned(tmp_path):
     assert [(record["event"], record["candidate"]) for record in records] == [
         ("attempt", first.candidate), ("result", first.candidate),
         ("attempt", second.candidate), ("result", second.candidate)]
+
+
+def test_a_passed_exhaustive_check_may_be_repeated_and_a_failed_one_may_not(tmp_path):
+    """An exhaustive check draws nothing, so repeating one that passed cannot buy a luckier draw: it is
+    how a certified kernel is checked again under a new evaluator. One that failed bars the candidate
+    for good, as any failed attempt does, and so does a sampled check after an exhaustive one."""
+    root = project(tmp_path / "candidate", COPY)
+    task = spec("copy-3", "Main.Copy(x, y)", COPY_3, copy)  # 8 inputs: every one is tested
+    log = tmp_path / "attempts.jsonl"
+    assert certify(root, task, log).accepted and certify(root, task, log).accepted
+    with pytest.raises(AttemptRefused):
+        certify(root, spec("copy-3", "Main.Copy(x, y)", COPY_3, copy, held_out_k=4, exhaustive_limit=1), log)
+    wrong = project(tmp_path / "wrong", COPY.replace("CNOT(x[i], y[i]);", "CNOT(x[0], y[i]);"))
+    assert not certify(wrong, task, log).accepted
+    with pytest.raises(AttemptRefused):
+        certify(wrong, task, log)
 
 
 def test_a_check_that_never_ends_is_stopped_and_its_attempt_was_logged_before_it_ran(tmp_path):

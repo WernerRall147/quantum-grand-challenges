@@ -17,6 +17,7 @@
     "agents/orchestrator/evaluate.py",
     "agents/tests/test_corpus_decidability.py",
     "agents/tests/test_paper_classifier.py",
+    "tooling/decision_model.py",
     "tooling/eval_paper_classifier.py",
     "tooling/measure_corpus_decidability.py"
   ],
@@ -110,6 +111,7 @@
     ".github/workflows/deploy-evaluator-api.yml"
   ],
   "knowledge/ingest/arxiv_ingester.py": [
+    "tooling/eval_paper_classifier.py",
     "tooling/sota_watch.py",
     "tooling/test_sota_watch.py"
   ],
@@ -412,6 +414,10 @@
   "tooling/ci_validate_schema.py": [
     ".github/workflows/ci-cd.yml"
   ],
+  "tooling/decision_model.py": [
+    "tooling/eval_paper_classifier.py",
+    "tooling/test_decision_model.py"
+  ],
   "tooling/depgraph/build_graph.py": [
     ".github/workflows/depgraph-drift.yml"
   ],
@@ -449,6 +455,9 @@
     "tooling/test_qaoa_kernels.py",
     "tooling/test_shor_kernel.py"
   ],
+  "tooling/eval_paper_classifier.py": [
+    "tooling/test_decision_model.py"
+  ],
   "tooling/evidence_hashes.py": [
     "tooling/generate_calibration_ensemble.py",
     "tooling/quantum_provenance.py",
@@ -465,7 +474,37 @@
     ".github/workflows/nightly.yml"
   ],
   "tooling/kernel_opt/evaluate.py": [
-    "tooling/test_kernel_opt_evaluate.py"
+    "tooling/kernel_opt/openevolve/evaluator.py",
+    "tooling/kernel_opt/record.py",
+    "tooling/kernel_opt/task.py",
+    "tooling/test_kernel_opt_evaluate.py",
+    "tooling/test_kernel_opt_openevolve.py",
+    "tooling/test_kernel_tasks.py"
+  ],
+  "tooling/kernel_opt/openevolve/evaluator.py": [
+    "tooling/kernel_opt/openevolve/run_pilot.py",
+    "tooling/test_kernel_opt_openevolve.py"
+  ],
+  "tooling/kernel_opt/openevolve/proposer.py": [
+    "tooling/kernel_opt/openevolve/evaluator.py",
+    "tooling/kernel_opt/openevolve/run_pilot.py",
+    "tooling/test_kernel_opt_openevolve.py"
+  ],
+  "tooling/kernel_opt/openevolve/run_pilot.py": [
+    "tooling/test_kernel_opt_openevolve.py"
+  ],
+  "tooling/kernel_opt/record.py": [
+    ".github/workflows/ci-cd.yml",
+    "tooling/kernel_opt/openevolve/evaluator.py",
+    "tooling/test_certified_kernels.py",
+    "tooling/test_kernel_tasks.py"
+  ],
+  "tooling/kernel_opt/task.py": [
+    "tooling/kernel_opt/openevolve/evaluator.py",
+    "tooling/kernel_opt/record.py",
+    "tooling/test_certified_kernels.py",
+    "tooling/test_kernel_opt_openevolve.py",
+    "tooling/test_kernel_tasks.py"
   ],
   "tooling/measure_corpus_decidability.py": [
     "agents/tests/test_corpus_decidability.py"
@@ -535,7 +574,10 @@
   ],
   "tooling/verify_reversible.py": [
     "tooling/kernel_opt/evaluate.py",
+    "tooling/kernel_opt/record.py",
+    "tooling/kernel_opt/task.py",
     "tooling/test_kernel_opt_evaluate.py",
+    "tooling/test_kernel_tasks.py",
     "tooling/test_verify_reversible.py"
   ],
   "viz/__init__.py": [

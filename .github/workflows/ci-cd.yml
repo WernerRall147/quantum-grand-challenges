@@ -33,6 +33,9 @@ jobs:
 
   build-and-test:
     runs-on: ${{ fromJSON((github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository && '"ubuntu-latest"') || vars.CI_RUNNER || '"ubuntu-latest"') }}
+    permissions:
+      contents: read
+      pull-requests: read  # "Attempts log only grows" reads the pull request's labels
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -81,6 +84,27 @@ jobs:
         run: python tooling/run_all_qsharp.py
       - name: Validate JSON schemas
         run: python tooling/ci_validate_schema.py
+      - name: Attempts log only grows
+        # A held-out attempt is never removed or rewritten: deleting a failed one would let its
+        # candidate be certified again. Each attempt a change adds must come from the evaluator and
+        # harness already merged, unless a maintainer has reviewed the change and labelled it
+        # evaluator-change (tooling/kernel_opt/record.py). The labels are read when the step runs, so
+        # running the job again after labelling sees the label; labels that cannot be read count as
+        # none. --refmap= leaves the base in FETCH_HEAD only: creating origin/main here would change
+        # what the agent-gates tests below compare with.
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_REF: ${{ github.base_ref }}
+          GH_TOKEN: ${{ github.token }}
+          LABELS: repos/${{ github.repository }}/issues/${{ github.event.pull_request.number }}/labels
+        run: |
+          git fetch --no-tags --depth=1 --refmap= origin "$BASE_REF"
+          labels=$(gh api --paginate "$LABELS" --jq '.[].name') || { echo "could not read the labels"; labels=""; }
+          if grep -qx 'evaluator-change' <<< "$labels"; then
+            python -m tooling.kernel_opt.record log-grows --base FETCH_HEAD --evaluator-change
+          else
+            python -m tooling.kernel_opt.record log-grows --base FETCH_HEAD
+          fi
       - name: Run pytest baseline and QAE risk tests
         run: pytest test_baselines.py problems/archived/03_qae_risk/python/test_analyze_parser.py --tb=short -q
       - name: Enforce maturity contract

@@ -1,0 +1,48 @@
+{
+  "id": "controlled-increment",
+  "title": "Controlled increment mod 2^n",
+  "statement": "Add the coin to the position register modulo 2^n, where n is the width of the register: position becomes (position + coin) mod 2^n. The coin is unchanged, and every qubit the operation allocates is back in |0> when it is released.",
+  "registers": {
+    "inputs": {"coin": 1, "position": "n"},
+    "outputs": {"position": "n"},
+    "ancillas": {},
+    "big_endian": true
+  },
+  "reference": {"file": "reference.py", "function": "width_{n}"},
+  "candidate": {
+    "file": "src/Main.qs",
+    "signature": "operation ControlledIncrement(coin : Qubit, position : Qubit[]) : Unit",
+    "operation": "Main.ControlledIncrement(coin[0], position)"
+  },
+  "widths": {"checked": [2, 3, 4, 5, 6, 7, 8, 9, 10], "target": 16},
+  "policy": {"loop_k": 1000, "held_out_k": 7000, "delta": 0.001, "exhaustive_limit": 131072},
+  "circuit_model": "Classical reversible circuits of X and SWAP gates with any number of controls, as qsharp.circuit draws them, and nothing else: no measurement, no reset and no gate that changes a phase. Qubits the operation allocates start in |0> and must end in |0>.",
+  "cost_model": "T is the number of Toffoli (CCX) gates in the qdk trace, once qdk has decomposed every gate with more than two controls into Toffolis, and Q the largest number of qubits allocated at once (the trace's total_qubits), the input registers included. The score is T x Q, the measure of Gu, Kemeny, Yelin and Lukin (arXiv:2610.22367v1, Eq. 22); lower is better. Clifford gates are not counted.",
+  "baselines": [
+    {
+      "id": "problem-18-increment-site",
+      "role": "repository-baseline",
+      "label": "Problem 18's IncrementSite under the Controlled functor",
+      "project": "problems/18_photovoltaics/qsharp",
+      "operation": "Controlled Main.IncrementSite([coin[0]], position)"
+    },
+    {
+      "id": "clean-ancilla-ladder",
+      "role": "published-baseline",
+      "label": "The clean-ancilla prefix-AND ladder described by Khattar and Gidney, rebuilt in Q#",
+      "project": "tooling/kernel_opt/tasks/controlled_increment/baselines/clean_ancilla_ladder",
+      "operation": "Main.ControlledIncrement(coin[0], position)",
+      "attribution": {
+        "source": "Tanuj Khattar and Craig Gidney, \"Rise of conditionally clean ancillae for efficient quantum circuit constructions\", arXiv:2407.17966v2 (revised 20 May 2025)",
+        "url": "https://arxiv.org/abs/2407.17966v2",
+        "location": "The passage on computing and consuming every prefix AND, which the paper calls a key building block of its incrementer and comparator: \"If we had access to n clean ancilla qubits, one could build a ladder of n AND/AND† gates such that the i'th ancilla qubit stores the prefix/suffix AND of first/last i qubits. Then, we can consume each prefix/suffix AND using a CNOT gate controlled on the i'th ancilla. This gives us a decomposition which uses 2n Toffoli (or n pairs of AND/AND†) gates to compute/uncompute every prefix/suffix AND and we can consume them using a single CNOT gate.\"",
+        "rebuilt": "The ladder runs over the coin and then the position bits from least to most significant, so position bit j flips when the coin and the j bits below it are all 1, which adds the coin to the position. The prefix of the coin alone is the coin itself, so the ladder needs n - 1 ancillas and 2(n - 1) Toffolis for an n-qubit position. The paper's count also allows AND† gates, which uncompute with a measurement; this task's circuit model has no measurement, so each AND is uncomputed with a Toffoli, as in the paper's count of 2n Toffolis.",
+        "licence": "No code was copied. The Q# was written from the paper's description."
+      }
+    }
+  ],
+  "notes": [
+    "Problem 18 runs its walk on 2 position qubits (problems/18_photovoltaics/qsharp/src/Main.qs, RunExcitonWalk), so the row at n = 2 is what one of its controlled increments costs there. The comparison at n = 16 is of the two constructions, not of problem 18's estimate.",
+    "The clean-ancilla ladder is one published construction, not the cheapest known in every regime. Khattar and Gidney's own incrementer, with fewer ancillas (arXiv:2407.17966v2, abstract), is not rebuilt here, so no comparison with it is made."
+  ]
+}

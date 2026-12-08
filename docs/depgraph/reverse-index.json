@@ -17,6 +17,7 @@
     "agents/orchestrator/evaluate.py",
     "agents/tests/test_corpus_decidability.py",
     "agents/tests/test_paper_classifier.py",
+    "tooling/decision_model.py",
     "tooling/eval_paper_classifier.py",
     "tooling/measure_corpus_decidability.py"
   ],
@@ -26,12 +27,14 @@
     "agents/evaluations/score_narrative.py",
     "agents/orchestrator/evaluate.py",
     "agents/tests/test_evaluator_smoke.py",
+    "agents/tests/test_kb_endpoints.py",
     "agents/tests/test_verdict_evaluator.py",
     "tooling/reporting/check_homepage_stats.py",
     "tooling/validate_algorithm_index.py"
   ],
   "agents/code_generator/architecture.py": [
-    "agents/api/main.py"
+    "agents/api/main.py",
+    "agents/tests/test_bicep_generator.py"
   ],
   "agents/code_generator/bicep_generator.py": [
     "agents/api/main.py",
@@ -108,6 +111,7 @@
     ".github/workflows/deploy-evaluator-api.yml"
   ],
   "knowledge/ingest/arxiv_ingester.py": [
+    "tooling/eval_paper_classifier.py",
     "tooling/sota_watch.py",
     "tooling/test_sota_watch.py"
   ],
@@ -371,6 +375,9 @@
   "tooling/azq/job_manager.py": [
     "problems/archived/03_qae_risk/Makefile"
   ],
+  "tooling/azure/assess_problem_readiness.py": [
+    "tooling/test_quantum_readiness.py"
+  ],
   "tooling/azure/azure_env.py": [
     "tooling/azure/collect_job.py",
     "tooling/azure/submit_job_auto.py",
@@ -379,6 +386,18 @@
   ],
   "tooling/azure/check_secret_hygiene.py": [
     ".github/workflows/azure-secret-hygiene.yml"
+  ],
+  "tooling/azure/cli_runner.py": [
+    ".github/workflows/deploy-evaluator-api.yml",
+    "Dockerfile",
+    "agents/code_generator/bicep_generator.py",
+    "agents/evaluations/run_codegen_eval.py",
+    "tooling/azure/collect_job.py",
+    "tooling/azure/submit_job_auto.py",
+    "tooling/azure/validate_azure_cli.py",
+    "tooling/collect_and_compare.py",
+    "tooling/fetch_azure_job.py",
+    "tooling/test_website_run_history.py"
   ],
   "tooling/azure/website_run_history.py": [
     "tooling/azure/collect_job.py"
@@ -395,15 +414,27 @@
   "tooling/ci_validate_schema.py": [
     ".github/workflows/ci-cd.yml"
   ],
+  "tooling/decision_model.py": [
+    "tooling/eval_paper_classifier.py",
+    "tooling/test_decision_model.py"
+  ],
   "tooling/depgraph/build_graph.py": [
     ".github/workflows/depgraph-drift.yml"
   ],
   "tooling/discover_problems.py": [
+    "tooling/azure/assess_problem_readiness.py",
+    "tooling/azure/prepare_problem_manifest.py",
+    "tooling/azure/smoke_problem.py",
+    "tooling/azure/submit_job_auto.py",
     "tooling/ci_validate_qsharp.py",
     "tooling/generate_estimates.py",
     "tooling/generate_multimodel_estimates.py",
     "tooling/run_all_qsharp.py",
     "tooling/run_noisy_simulation.py",
+    "tooling/run_simulator_matrix.py",
+    "tooling/submit_hardware_kernels.py",
+    "tooling/submit_one_kernel.py",
+    "tooling/test_quantum_readiness.py",
     "viz/data.py"
   ],
   "tooling/estimator/run_estimation.py": [
@@ -424,8 +455,12 @@
     "tooling/test_qaoa_kernels.py",
     "tooling/test_shor_kernel.py"
   ],
+  "tooling/eval_paper_classifier.py": [
+    "tooling/test_decision_model.py"
+  ],
   "tooling/evidence_hashes.py": [
     "tooling/generate_calibration_ensemble.py",
+    "tooling/quantum_provenance.py",
     "tooling/test_stage_evidence.py"
   ],
   "tooling/generate_calibration_ensemble.py": [
@@ -439,10 +474,45 @@
     ".github/workflows/nightly.yml"
   ],
   "tooling/kernel_opt/evaluate.py": [
-    "tooling/test_kernel_opt_evaluate.py"
+    "tooling/kernel_opt/openevolve/evaluator.py",
+    "tooling/kernel_opt/record.py",
+    "tooling/kernel_opt/task.py",
+    "tooling/test_kernel_opt_evaluate.py",
+    "tooling/test_kernel_opt_openevolve.py",
+    "tooling/test_kernel_tasks.py"
+  ],
+  "tooling/kernel_opt/openevolve/evaluator.py": [
+    "tooling/kernel_opt/openevolve/run_pilot.py",
+    "tooling/test_kernel_opt_openevolve.py"
+  ],
+  "tooling/kernel_opt/openevolve/proposer.py": [
+    "tooling/kernel_opt/openevolve/evaluator.py",
+    "tooling/kernel_opt/openevolve/run_pilot.py",
+    "tooling/test_kernel_opt_openevolve.py"
+  ],
+  "tooling/kernel_opt/openevolve/run_pilot.py": [
+    "tooling/test_kernel_opt_openevolve.py"
+  ],
+  "tooling/kernel_opt/record.py": [
+    ".github/workflows/ci-cd.yml",
+    "tooling/kernel_opt/openevolve/evaluator.py",
+    "tooling/test_certified_kernels.py",
+    "tooling/test_kernel_tasks.py"
+  ],
+  "tooling/kernel_opt/task.py": [
+    "tooling/kernel_opt/openevolve/evaluator.py",
+    "tooling/kernel_opt/record.py",
+    "tooling/test_certified_kernels.py",
+    "tooling/test_kernel_opt_openevolve.py",
+    "tooling/test_kernel_tasks.py"
   ],
   "tooling/measure_corpus_decidability.py": [
     "agents/tests/test_corpus_decidability.py"
+  ],
+  "tooling/quantum_provenance.py": [
+    "tooling/azure/submit_job_auto.py",
+    "tooling/run_simulator_matrix.py",
+    "tooling/test_quantum_provenance.py"
   ],
   "tooling/reconcile_algorithm_zoo.py": [
     ".github/workflows/nightly.yml",
@@ -478,6 +548,9 @@
   "tooling/run_all_qsharp.py": [
     ".github/workflows/ci-cd.yml"
   ],
+  "tooling/run_simulator_matrix.py": [
+    "tooling/test_quantum_readiness.py"
+  ],
   "tooling/sota_watch.py": [
     ".github/workflows/sota-watch.yml"
   ],
@@ -501,7 +574,10 @@
   ],
   "tooling/verify_reversible.py": [
     "tooling/kernel_opt/evaluate.py",
+    "tooling/kernel_opt/record.py",
+    "tooling/kernel_opt/task.py",
     "tooling/test_kernel_opt_evaluate.py",
+    "tooling/test_kernel_tasks.py",
     "tooling/test_verify_reversible.py"
   ],
   "viz/__init__.py": [

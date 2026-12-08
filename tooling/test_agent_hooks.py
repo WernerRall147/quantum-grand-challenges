@@ -146,6 +146,17 @@ DENY = [
     "gh workflow run deploy-evaluator-api.yml",
     'gh workflow run "Deploy Website"',
     "gh api -X POST repos/WernerRall147/quantum-grand-challenges/actions/workflows/deploy-website.yml/dispatches -f ref=main",
+    # The evaluator-change label is a maintainer's sign-off on a change to the kernel evaluator.
+    "gh pr edit 321 --add-label evaluator-change",
+    "gh pr edit 321 --add-label=bug,evaluator-change",
+    "gh issue edit 321 --add-label 'bug, evaluator-change'",
+    "gh pr create --title t --body b --label evaluator-change",
+    "gh api -X POST repos/WernerRall147/quantum-grand-challenges/issues/321/labels -f 'labels[]=evaluator-change'",
+    "gh api repos/WernerRall147/quantum-grand-challenges/issues/321/labels -f labels[]=evaluator-change",
+    # gh matches label names ignoring case, takes -R before the subcommand, and an issue's update sets labels.
+    "gh pr edit 321 --add-label Evaluator-Change",
+    "gh pr -R WernerRall147/quantum-grand-challenges edit 321 --add-label evaluator-change",
+    "gh api -X PATCH repos/WernerRall147/quantum-grand-challenges/issues/321 -f 'labels[]=evaluator-change'",
     # Fifteenth review round: moving a protected path out of place.
     "mv docs/paper /tmp/paper",
     "git mv docs/paper/methodology-paper.md docs/old.md",
@@ -217,6 +228,14 @@ ALLOW = [
     "gh pr checks 278",
     "gh run list --workflow deploy-evaluator-api.yml",
     "gh workflow run copilot-setup-steps.yml",
+    "gh pr edit 321 --remove-label evaluator-change",
+    "gh pr edit 321 --add-label documentation",
+    "gh pr list --label evaluator-change",
+    "gh api repos/WernerRall147/quantum-grand-challenges/issues/321/labels --jq '.[].name'",
+    "gh api -X DELETE repos/WernerRall147/quantum-grand-challenges/issues/321/labels/evaluator-change",
+    "gh label create evaluator-change --description 'a maintainer has reviewed a change to the kernel evaluator'",
+    "gh pr edit 321 --body 'do not add evaluator-change yet'",
+    "gh pr -R WernerRall147/quantum-grand-challenges view 321 --json labels --jq '.labels[].name'",
     "python -m pytest -q 2>&1",
     "rm build.log 2>&1",
     "echo done >&2",
@@ -432,7 +451,43 @@ def worktree(tmp_path: Path):
         subprocess.run(["git", "update-ref", "refs/remotes/origin/main", "HEAD"], cwd=REPO, check=True)
     subprocess.run(["git", "worktree", "add", "-q", "--detach", str(path), "HEAD"], cwd=REPO,
                    check=True, capture_output=True)
+    linked_dependencies = None
+    source_dependencies = REPO / "website" / "node_modules"
+    if source_dependencies.is_dir() and shutil.which("node"):
+        linked_dependencies = path / "website" / "node_modules"
+        if os.name == "nt":
+            try:
+                linked_dependencies.symlink_to(
+                    source_dependencies, target_is_directory=True
+                )
+            except OSError:
+                subprocess.run(
+                    [
+                        "cmd.exe",
+                        "/d",
+                        "/c",
+                        "mklink",
+                        "/J",
+                        str(linked_dependencies),
+                        str(source_dependencies),
+                    ],
+                    check=True,
+                    capture_output=True,
+                    text=True,
+                )
+        else:
+            linked_dependencies.symlink_to(
+                source_dependencies, target_is_directory=True
+            )
     yield path
+    if linked_dependencies:
+        if os.name == "nt" and not linked_dependencies.is_symlink():
+            subprocess.run(
+                ["cmd.exe", "/d", "/c", "rmdir", str(linked_dependencies)],
+                capture_output=True,
+            )
+        else:
+            linked_dependencies.unlink(missing_ok=True)
     subprocess.run(["git", "worktree", "remove", "--force", str(path)], cwd=REPO, capture_output=True)
     if made_ref:
         subprocess.run(["git", "update-ref", "-d", "refs/remotes/origin/main"], cwd=REPO, capture_output=True)

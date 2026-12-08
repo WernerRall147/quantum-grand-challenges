@@ -156,3 +156,7 @@ docs/AzureFriday/IntroCallOverview.md
 # website/scripts/publish-viz.mjs. The originals are tracked under viz/assets;
 # committing the copies too would double ~29.5 MB in git for no benefit.
 website/public/viz/
+
+# Checkpoints and traces of an OpenEvolve pilot run started without --output, which
+# OpenEvolve writes beside initial_program.qs. See tooling/kernel_opt/openevolve/README.md.
+tooling/kernel_opt/openevolve/openevolve_output/

@@ -40,10 +40,21 @@ elsewhere. Write every claim as if a referee will check it, because one will.
 | `tooling/test_website_claims.py` | Rendering and data claims in the website source |
 | `tooling/test_script_claims.py` | The recording script's headline numbers against the code |
 | `tooling/test_frontier_results.py` | The frontier-results register: every claim has conditions, one kind of evidence and its limits; arXiv identifiers are versioned; named problems and zoo entries exist |
+| `tooling/test_certified_kernels.py` | The certified kernel counts in `docs/estimates/certified-kernels.json`: source hashes, one passed held-out attempt per entry, attribution of published baselines, the G_TQ arithmetic, the wording, and a re-run of every entry |
 
 When you correct a claim that could recur, extend the matching guard and watch it fail on the old
 wording before you change the text. Past counts written as history end their line with
 `<!-- historical -->`.
+
+## Certified kernel counts
+
+A gate or qubit count from the kernel-optimisation loop (#298) is quoted from
+`docs/estimates/certified-kernels.json` and nowhere else, with what makes it true: the circuit
+model, the cost model, the qdk version, the register width and the guarantee, which is either
+"every input checked" or a failure bound epsilon at confidence 1 - delta under the uniform test
+distribution. A pass in the loop is not a certification. A comparison says what it is against:
+this repository's kernel is not the literature, and a published baseline stands only for the
+construction rebuilt, not for the best known.
 
 ## Citations
 

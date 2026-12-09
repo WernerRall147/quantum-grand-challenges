@@ -8,9 +8,9 @@ quote numbers from them.
 The knowledge-base index (knowledge/data/algorithm_zoo_index.json) mirrors a deployed
 Azure AI Search index that tooling/check_algorithm_index_drift.py compares against, so it
 changes only together with a re-ingestion, and it is scanned claim by claim. Its old
-RSA-2048 logical-qubit count was corrected on 2026-10-18 (#297) and is scanned for. It
-still carries the old QAOA wording, which is exempt until that entry is corrected: its
-speedup_class "quadratic_at_most" is router vocabulary, so changing it changes routing.
+RSA-2048 logical-qubit count was corrected on 2026-10-18 (#297), and its QAOA entry on
+2026-12-09: the speedup_class moved from "quadratic_at_most" to "none_proven", which routes
+QAOA matches to the same HPC_PREFERRED verdict by rule 4 instead of rule 5.
 """
 
 from __future__ import annotations
@@ -207,10 +207,7 @@ def test_retracted_claim_is_not_republished(pattern: str, truth: str):
 KNOWLEDGE_BASE = ROOT / "knowledge" / "data" / "algorithm_zoo_index.json"
 
 # Retracted claims the knowledge base still carries, and why each is not yet corrected there.
-KNOWLEDGE_BASE_PENDING = {
-    "qaoa-at-most-quadratic": "QAOA's speedup_class 'quadratic_at_most' is router vocabulary",
-    "qaoa-classically-simulable": "the QAOA entry is corrected as a whole, with its speedup_class",
-}
+KNOWLEDGE_BASE_PENDING: dict[str, str] = {}
 
 
 def _knowledge_base_hits(claim_ids) -> list[str]:

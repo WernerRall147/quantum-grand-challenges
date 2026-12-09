@@ -6,7 +6,7 @@
     "python": 272,
     "qsharp": 58,
     "ts": 16,
-    "edges": 315,
+    "edges": 316,
     "roots": 328,
     "reachable": 371
   },
@@ -642,6 +642,10 @@
     [
       "agents/orchestrator/evaluate.py",
       "knowledge/search/kb_client.py"
+    ],
+    [
+      "agents/tests/test_algorithm_index_validation.py",
+      "agents/classifier/platform_router.py"
     ],
     [
       "agents/tests/test_algorithm_index_validation.py",

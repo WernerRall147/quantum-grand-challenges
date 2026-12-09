@@ -156,8 +156,11 @@ QEC recommendations reference the [Error Correction Zoo](https://errorcorrection
 | 7 | High Accuracy Simulations with Utility-Scale Quantum Computing | May 2026 |
 | 8 | Responsible Computing with Utility-Scale Quantum | Sep 2026 |
 | 9 | Logical Qubits for Utility Scale | Sep 2026 |
+| 10 | From Cloud to Microarchitecture of Utility-Scale Quantum | Oct 2026 |
 
 Part 6 prices a fault-tolerant computation as its estimated runtime times an amortized cost per module-hour. The evaluator's cost panel does not apply that model yet; it prices today's devices per shot.
+
+Notes on each part, and on the Hoefler and Troyer architecture paper that Part 10 cites ([arXiv:2609.19639](https://arxiv.org/abs/2609.19639)), are in [knowledge/BuildingModQuaArchMatthias](knowledge/BuildingModQuaArchMatthias/README.md).
 
 [Troyer Architecture Series](https://quantum.microsoft.com/en-us/insights/industry-insights/quantum-architecture-series)
 
@@ -545,7 +548,7 @@ Detail: `docs/MILESTONE_2026_03_CLOSEOUT.md`.
 
 - [Architecture design](docs/architecture.md), full system design
 - [Methodology paper](docs/paper/methodology-paper.md) (CC BY-NC-SA 4.0)
-- [Troyer Architecture Series](https://quantum.microsoft.com/en-us/insights/industry-insights/quantum-architecture-series), the six-part utility-scale framework
+- [Troyer Architecture Series](https://quantum.microsoft.com/en-us/insights/industry-insights/quantum-architecture-series), Matthias Troyer's lecture series on utility-scale quantum computing
 - [Q# documentation](https://learn.microsoft.com/quantum/)
 - [Quantum Algorithm Zoo](https://quantumalgorithmzoo.org/)
 - [Error Correction Zoo](https://errorcorrectionzoo.org/)

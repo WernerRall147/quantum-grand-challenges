@@ -151,3 +151,14 @@ class TestTheCommittedIndex:
         declared = index.get("total_algorithms") if isinstance(index, dict) else None
         problems = validate(entries, declared)
         assert problems == [], "\n".join(problems)
+
+    def test_a_qaoa_match_still_routes_to_hpc(self):
+        """QAOA's class moved from quadratic_at_most to none_proven (no proven speedup at all).
+        The verdict for a QAOA match must not change with it: rule 4 now decides what rule 5 did."""
+        from agents.classifier.platform_router import route_platform
+
+        index = json.loads(INDEX_PATH.read_text(encoding="utf-8"))
+        qaoa = next(a for a in index["algorithms"] if a["name"].startswith("QAOA"))
+        routed = route_platform("Run QAOA on a quantum computer for a MaxCut problem", [qaoa])
+        assert (routed["verdict"], routed["platform"], routed["confidence"]) == ("HPC_PREFERRED", "HPC", 0.7)
+        assert routed["evidence"]["troyer_filters"]["F1_proven_speedup"] is False

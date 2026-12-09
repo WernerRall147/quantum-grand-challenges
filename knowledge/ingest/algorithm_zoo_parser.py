@@ -138,14 +138,14 @@ ALGORITHM_DATABASE = [
     {
         "name": "QAOA (Quantum Approximate Optimization)",
         "category": "Combinatorial Optimization",
-        "speedup_class": "quadratic_at_most",
-        "quantum_complexity": "At most quadratic",
+        "speedup_class": "none_proven",
+        "quantum_complexity": "Heuristic (no proven speedup)",
         "classical_best": "Goemans-Williamson SDP, branch-and-bound",
         "io_bottleneck": False,
         "oracle_polynomial": True,
         "naturally_quantum": False,
         "troyer_verdict": "HPC_PREFERRED",
-        "notes": "No proven advantage beyond quadratic. Constant-depth QAOA is classically simulable. GW achieves 0.878-approx for MaxCut in poly time.",
+        "notes": "No proven speedup over classical algorithms. Constant-depth QAOA expectation values are classically computable on bounded-degree graphs, but sampling its output can be classically hard even at depth one (Farhi and Harrow, arXiv:1602.07674v2). GW achieves 0.878-approx for MaxCut in poly time.",
         "reference": "arXiv:1411.4028",
     },
     {

@@ -26,6 +26,7 @@
     "agents/evaluations/run_foundry_eval.py",
     "agents/evaluations/score_narrative.py",
     "agents/orchestrator/evaluate.py",
+    "agents/tests/test_algorithm_index_validation.py",
     "agents/tests/test_evaluator_smoke.py",
     "agents/tests/test_kb_endpoints.py",
     "agents/tests/test_verdict_evaluator.py",

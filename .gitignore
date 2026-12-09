@@ -1,3 +1,7 @@
+# Private workspace, kept in its own repository with a private remote. Nothing in it may
+# be committed here.
+/algorithms/
+
 # Build outputs and artifacts
 bin/
 obj/

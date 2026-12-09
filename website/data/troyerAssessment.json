@@ -11,7 +11,8 @@
     {"part": 6, "title": "Balancing the Cost of Utility-Scale Quantum Computing", "date": "2026-04-28", "url": "https://aka.ms/MTLI6"},
     {"part": 7, "title": "High Accuracy Simulations with Utility-Scale Quantum Computing", "date": "2026-05-12", "url": "https://aka.ms/MTLI7"},
     {"part": 8, "title": "Responsible Computing with Utility-Scale Quantum", "date": "2026-09-10", "url": "https://aka.ms/MTLI8"},
-    {"part": 9, "title": "Logical Qubits for Utility Scale", "date": "2026-09-23", "url": "https://quantum.microsoft.com/en-us/insights/industry-insights/quantum-architecture-series/lecture-part-9"}
+    {"part": 9, "title": "Logical Qubits for Utility Scale", "date": "2026-09-23", "url": "https://quantum.microsoft.com/en-us/insights/industry-insights/quantum-architecture-series/lecture-part-9"},
+    {"part": 10, "title": "From Cloud to Microarchitecture of Utility-Scale Quantum", "date": "2026-10-07", "url": "https://quantum.microsoft.com/en-us/insights/industry-insights/quantum-architecture-series/lecture-part-10"}
   ],
   "additional_frameworks": {
     "divincenzo_criteria": {
@@ -31,6 +32,7 @@
     {"name": "arxiv (cs.QC + quant-ph)", "url": "https://arxiv.org/", "description": "Daily ingestion of peer-reviewed quantum computing papers"}
   ],
   "industry_developments": [
+    {"date": "2026-06-30", "source": "Microsoft Security", "title": "Accelerating the quantum-safe timeline", "summary": "Microsoft brings its Quantum Safe Program forward: the goal is now to transition its products and services to post-quantum cryptography by 2029, where its August 2025 roadmap aimed to complete the transition by 2033. It says cryptographically relevant quantum computers could arrive sooner than previously expected, but gives no date for one.", "url": "https://www.microsoft.com/en-us/security/blog/2026/06/30/microsoft-advances-quantum-safe-security-as-the-risk-timeline-shifts/"},
     {"date": "2026-04-23", "source": "MIT", "title": "New chip protects wireless biomedical devices from quantum attacks", "summary": "Ultra-efficient chip enables strong post-quantum cryptography on energy-constrained edge devices. Reinforces NIST PQC migration urgency.", "url": "https://news.mit.edu/2026/new-chip-can-protect-wireless-biomedical-devices-from-quantum-attacks-0423"},
     {"date": "2026-04-14", "source": "Google Quantum AI", "title": "World Quantum Day 2026  answering trending questions", "summary": "Google Doodle features the Bloch Sphere. Mission focus: long-term journey from experimental physics to error-corrected utility-scale systems.", "url": "https://blog.google/innovation-and-ai/models-and-research/quantum-computing/world-quantum-day-2026/"},
     {"date": "2026-03-24", "source": "Google Quantum AI", "title": "Building superconducting and neutral atom quantum computers", "summary": "Google expands to dual-modality: superconducting (scales in circuit depth) + neutral atoms (scales in qubit count ~10k qubits). Led by Dr. Adam Kaufman at Boulder, CO.", "url": "https://blog.google/innovation-and-ai/technology/research/neutral-atom-quantum-computers/"},

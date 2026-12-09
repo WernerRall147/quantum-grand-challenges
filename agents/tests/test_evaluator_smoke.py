@@ -523,17 +523,34 @@ class TestTroyerAssessmentData:
         (7, "High Accuracy Simulations with Utility-Scale Quantum Computing", "2026-05-12"),
         (8, "Responsible Computing with Utility-Scale Quantum", "2026-09-10"),
         (9, "Logical Qubits for Utility Scale", "2026-09-23"),
+        (10, "From Cloud to Microarchitecture of Utility-Scale Quantum", "2026-10-07"),
     ]
 
     def test_lecture_series_matches_the_published_listing(self, troyer_data):
         """Part 6 was listed as coming soon for five months after it was published.
 
         The listing is quantum.microsoft.com/en-us/insights/industry-insights/quantum-architecture-series.
+        This list is a copy of it, so it goes stale when a part is published: Part 10 was
+        missing for seven weeks.
         """
         lectures = troyer_data["lecture_series"]
         assert [(l["part"], l["title"], l["date"]) for l in lectures] == self.PUBLISHED_LECTURES
         assert all(l["url"] for l in lectures)
         assert troyer_data["additional_frameworks"]["troyer_cost_model"]["status"] != "coming_soon"
+
+    def test_readme_table_matches_the_lecture_data(self, troyer_data):
+        """README.md repeats the listing for readers, so it must not drift from this file."""
+        import re
+
+        readme = (ROOT / "README.md").read_text(encoding="utf-8")
+        table = readme.split("<strong>Troyer lecture series</strong>", 1)[1].split("</details>", 1)[0]
+        rows = re.findall(r"^\| (\d+) \| (.+?) \| (\w{3} \d{4}) \|$", table, re.MULTILINE)
+        months = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split()
+        expected = [
+            (str(l["part"]), l["title"], f"{months[int(l['date'][5:7]) - 1]} {l['date'][:4]}")
+            for l in troyer_data["lecture_series"]
+        ]
+        assert rows == expected
 
     def test_error_correction_zoo_in_sources(self, troyer_data):
         sources = troyer_data["external_knowledge_sources"]

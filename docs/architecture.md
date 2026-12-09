@@ -13,13 +13,13 @@ The primary mission is now **optimizing the Evaluation Agent** to help users:
 4. **Build** the right Azure workspace  Quantum (Azure Quantum), AI/ML (Azure AI Foundry), or HPC (Azure CycleCloud / NDv6 GPU clusters)
 
 ### Key Frameworks Applied
-- **Troyer Utility-Scale Classification** (lecture series, nine parts published 2025-2026): the filters F1-F5 for honest quantum advantage assessment, with F6 from Moerchen et al., and the Part 6 cost model (published 2026-04-28, not yet applied by the evaluator)
+- **Troyer Utility-Scale Classification** (lecture series, 2025-2026; the parts are listed in `website/data/troyerAssessment.json`): the filters F1-F5 for honest quantum advantage assessment, with F6 from Moerchen et al., and the Part 6 cost model (published 2026-04-28, not yet applied by the evaluator)
 - **DiVincenzo Criteria** (5+2): Hardware-realism overlay for quantum readiness  scalable qubits, initialization, coherence, universal gates, measurement
 - **Error Correction Zoo** (errorcorrectionzoo.org): Comprehensive code taxonomy for QEC strategy selection (surface, color, QLDPC, bosonic codes)
 
 ### Industry Context
 - Google Quantum AI expanding to dual-modality (superconducting + neutral atoms, Mar 2026)
-- Google sets 2029 as its own PQC migration deadline (Mar 2026); Microsoft aims for quantum-safe capabilities by 2029 and a completed transition by 2033 (Aug 2025). Neither is a forecast of when a cryptographically relevant quantum computer will exist
+- Google sets 2029 as its own PQC migration deadline (Mar 2026); Microsoft brought its own forward and now aims to transition its products and services to PQC by 2029 (Jun 2026), where its Aug 2025 roadmap had aimed to complete the transition by 2033. Neither is a forecast of when a cryptographically relevant quantum computer will exist
 - MIT efficient trapped-ion cooling advances chip-based QC scalability (Jan 2026)
 
 ## Architecture Overview
@@ -100,7 +100,7 @@ The primary mission is now **optimizing the Evaluation Agent** to help users:
 │  ├─────────────────────────────────────────────────────────────┤    │
 │  │ ADDITIONAL KNOWLEDGE SOURCES                                │    │
 │  │ • Error Correction Zoo (errorcorrectionzoo.org)             │    │
-│  │ • Troyer Lecture Series (6 parts, quantum.microsoft.com)    │    │
+│  │ • Troyer Lecture Series (quantum.microsoft.com)             │    │
 │  │ • DiVincenzo Criteria (hardware-readiness overlay)          │    │
 │  └─────────────────────────────────────────────────────────────┘    │
 └──────────────────────────────────────────────────────────────────────┘

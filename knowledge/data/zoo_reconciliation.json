@@ -1,6 +1,6 @@
 {
   "_comment": "Every algorithm in the Quantum Algorithm Zoo must have a disposition here, or tooling/reconcile_algorithm_zoo.py fails. Exact name matches against algorithm_zoo_index.json need no entry - only judgement calls are recorded, because only judgement calls need a human. Keys are Zoo names normalised to lowercase alphanumerics separated by single spaces.",
-  "reconciled": "2026-08-25",
+  "reconciled": "2026-12-10",
   "source": "knowledge/data/zoo_references.json",
 
   "aliases": {
@@ -10,7 +10,6 @@
     "discrete log": "Discrete Logarithm",
     "searching": "Grover's Search",
     "linear systems": "HHL Algorithm",
-    "machine learning": "Quantum Machine Learning (Kernel Methods)",
     "adiabatic algorithms": "Adiabatic Quantum Computation",
     "collision finding and element distinctness": "Collision Finding",
     "formula evaluation": "Formula Evaluation (NAND Trees)",
@@ -27,7 +26,13 @@
     "simulating quantum hamiltonian dynamics": "Hamiltonian Simulation (Product Formulas)",
     "solving linear differential equations": "Linear Differential Equations (Quantum)",
     "solving nonlinear differential equations": "Nonlinear Differential Equations (Quantum)",
-    "welded tree": "Welded Tree / Graph Traversal"
+    "welded tree": "Welded Tree / Graph Traversal",
+
+    "ground states and selected excited states": "Preparing Eigenstates and Thermal States",
+    "thermal states and gibbs sampling": "Preparing Eigenstates and Thermal States",
+    "support vector machines and quantum kernels": "Quantum Support Vector Machine",
+    "topological data analysis": "Quantum Topological Data Analysis",
+    "principal component analysis and recommendation systems": "Quantum Recommendation Systems"
   },
 
   "excluded": {
@@ -51,10 +56,22 @@
     "primality proving": "Polynomial speedup; fails F3, and classical AKS is already polynomial.",
     "search with wildcards": "Polynomial speedup; fails F3.",
     "solving exponential congruences": "Polynomial speedup; fails F3.",
-    "statistical difference": "Polynomial speedup; fails F3.",
     "subset finding": "Polynomial speedup; fails F3.",
     "subset sum": "Polynomial speedup; fails F3.",
-    "verifying matrix products": "Polynomial speedup; fails F3."
+    "verifying matrix products": "Polynomial speedup; fails F3.",
+
+    "exact shortest lattice vector": "Polynomial speedup; fails F3.",
+    "spatial search and quantum walks": "Polynomial speedup; fails F3.",
+    "total functions": "Polynomial speedup; fails F3.",
+    "divide and conquer algorithms": "Polynomial speedup; fails F3.",
+    "substring and string rotation problems": "Polynomial speedup; fails F3.",
+    "string compression and edit distance": "Polynomial speedup; fails F3.",
+    "star free language recognition": "Polynomial speedup; fails F3.",
+    "graph sparsification": "Polynomial speedup; fails F3.",
+    "properties of probability distributions": "Polynomial speedup; fails F3. Replaces the Zoo's former Statistical Difference section.",
+    "regression and data fitting": "Polynomial query speedups, and the Zoo says runtime depends on data access; fails F3.",
+    "clustering and nearest neighbor classification": "Polynomial query speedups, and the Zoo says runtime depends on data access; fails F3.",
+    "reinforcement learning": "Polynomial query speedups, and the Zoo says runtime depends on the access model; fails F3."
   },
 
   "candidates": {
@@ -81,6 +98,14 @@
     "decoding": "Speedup recorded as Varies; needs a per-case reading before it can carry a verdict.",
     "polynomial interpolation": "Speedup recorded as Varies; needs a per-case reading.",
     "double bracket quantum algorithms": "Speedup recorded as Unknown; too recent for the Zoo to have classified.",
-    "tensor principal component analysis": "Speedup unclassified in the Zoo source; needs a reading."
+
+    "algebraically structured lattice problems": "Superpolynomial for structured (ideal and module) lattices. Lattice Problems (Quantum) indexes the filtering approach, not this; related to Principal Ideal, also a candidate.",
+    "orthogonal lattice decomposition": "Unclassified in the Zoo; it gives best known runtimes from exponential to quasipolynomial. Needs a reading.",
+    "graph properties in the cut query model": "Superpolynomial query separation in the cut-query model. No counterpart indexed; a query separation is not yet an end-to-end runtime claim.",
+    "graph reconstruction with or and parity queries": "Polynomial with OR queries, superpolynomial with parity queries. Needs a per-case reading.",
+    "quantum chaos and dynamical correlations": "Superpolynomial. Estimating dynamical correlations is a Hamiltonian-simulation task, but the indexed product-formula entry does not state this estimation problem; needs a reading before it could be an alias.",
+    "neural networks and probabilistic models": "Polynomial to superpolynomial for specified tasks, per the Zoo. Needs a per-case reading; the old Machine Learning section, aliased to our kernel-methods entry, was split.",
+    "learning classical functions from queries and examples": "Polynomial to superpolynomial depending on the access model. Needs a reading.",
+    "tensor principal component analysis and planted inference": "Polynomial, up to quartic. Babbush et al. (arXiv:2011.04149v2; PRX Quantum 2, 010103, 2021) find quadratic speedups will not give advantage on early fault-tolerant devices but that quartic speedups 'look significantly more practical', so this is not excluded on F3 like a quadratic one. Needs a reading."
   }
 }

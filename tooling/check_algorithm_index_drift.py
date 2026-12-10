@@ -9,8 +9,9 @@ evidence slots the router sees whenever that algorithm ranked. It had been there
 for months without anything noticing.
 
 Comparing name sets alone would not have caught it, because both documents carried
-the same name. So this compares three things: the count, the set of names, and the
-number of documents per name.
+the same name. So this compares the count, the set of names, the number of documents
+per name, and each document's content and routing fields against what the seeder
+would write from the file today.
 
     python tooling/check_algorithm_index_drift.py
 
@@ -30,6 +31,10 @@ from azure.identity import DefaultAzureCredential
 from azure.search.documents import SearchClient
 
 REPO = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(REPO))
+
+from knowledge.search.index_content import VERBATIM_FIELDS, document_content  # noqa: E402
+
 ZOO_PATH = REPO / "knowledge" / "data" / "algorithm_zoo_index.json"
 SEARCH_ENDPOINT = "https://qgcsearcheval.search.windows.net"
 INDEX_NAME = "quantum-algorithms"
@@ -40,8 +45,14 @@ def find_drift(
     declared: object,
     index_docs: list[dict],
     reported_count: int,
+    expected: dict[str, dict] | None = None,
 ) -> list[str]:
-    """Return every disagreement between the file and the index. Pure, so it is tested."""
+    """Return every disagreement between the file and the index. Pure, so it is tested.
+
+    `expected` maps each name to the fields the seeder would write for it. Without it only
+    the count and names are compared, which is how four documents stayed stale for seven
+    weeks after their zoo entries were corrected in #303 while this check passed nightly.
+    """
     problems: list[str] = []
 
     # The file is the source of truth, so check it is self-consistent first.
@@ -78,18 +89,33 @@ def find_drift(
     if extra:
         problems.append(f"indexed but not in the file: {extra}")
 
+    for doc in index_docs:
+        want = (expected or {}).get(doc["name"])
+        if want is None:
+            continue
+        stale = sorted(field for field, value in want.items()
+                       if field in doc and doc[field] != value)
+        if stale:
+            problems.append(f"{doc['name']} is stale in the index; these fields differ "
+                            f"from the file: {', '.join(stale)}")
+
     return problems
 
 
 def main() -> int:
     zoo = json.loads(ZOO_PATH.read_text(encoding="utf-8"))
     file_names = [a["name"] for a in zoo["algorithms"]]
+    expected = {
+        a["name"]: {**{f: a[f] for f in VERBATIM_FIELDS}, "content": document_content(a)}
+        for a in zoo["algorithms"]
+    }
 
     key = os.environ.get("SEARCH_ADMIN_KEY")
     credential = AzureKeyCredential(key) if key else DefaultAzureCredential()
     client = SearchClient(SEARCH_ENDPOINT, INDEX_NAME, credential)
 
-    docs = list(client.search(search_text="*", top=1000, select=["id", "name"]))
+    docs = list(client.search(search_text="*", top=1000,
+                              select=["id", "content", *VERBATIM_FIELDS]))
     if not docs:
         # Retrieving nothing is a failure, not a clean run. A check that silently
         # compares an empty index against the file would pass forever.
@@ -97,7 +123,7 @@ def main() -> int:
         return 1
 
     problems = find_drift(file_names, zoo.get("total_algorithms"), docs,
-                          client.get_document_count())
+                          client.get_document_count(), expected)
 
     print(f"file : {len(file_names)} algorithms ({len(set(file_names))} distinct names)")
     print(f"index: {len(docs)} documents ({len({d['name'] for d in docs})} distinct names)")

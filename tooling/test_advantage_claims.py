@@ -278,6 +278,20 @@ QUALIFIED = [
         id="dqi-decoder-comparison",
     ),
     pytest.param(
+        (r"secp256k1|elliptic", r"\b21 seconds"),
+        (
+            r"\bprimed before the target (?:public )?key is known\b",
+            r"13 quantumly networked",
+            r"37 classically networked",
+            r"fast[- ]clock superconducting",
+        ),
+        "Khattar et al. (arXiv:2612.13694v1, abstract) estimate ~21 s per key only after a fleet of "
+        "at most 13 quantumly or 37 classically networked machines has been primed before the target "
+        "key is known, on a fast-clock superconducting architecture. One machine, unprimed, takes far "
+        "longer.",
+        id="ecc-key-in-21-seconds",
+    ),
+    pytest.param(
         (r"14412|M-26-15", r"\b203[01]\b"),
         (r"high value", r"high impact", r"national security systems"),
         "Executive Order 14412 (2026-06-22, section 4(b)) sets 31 December 2030 for PQC key "

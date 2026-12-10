@@ -2352,20 +2352,19 @@
       "llm_assessment": {
         "verdict": "INCONCLUSIVE",
         "confidence": 0.4,
-        "advantage_class": "superpolynomial",
-        "recommended_algorithm": "Coupled Classical Oscillators Simulation (retrieval match only; not validated for the actual workload)",
+        "advantage_class": "none",
+        "recommended_algorithm": "None established. The knowledge base's nearest match is Coupled Classical Oscillators Simulation (claimed superpolynomial speedup), but the problem description does not establish that this algorithm applies.",
         "recommended_platform": "HYBRID",
-        "platform_reason": "The request only says to make a simulation faster and provides no information about the equations, discretization, scale, solver, parallelism, or data movement. Therefore, neither a quantum algorithm nor an HPC/AI workload can be selected reliably; the immediate recommendation is to profile the existing simulation and test an Azure HPC baseline while investigating whether the model is genuinely quantum-native.",
+        "platform_reason": "\u201cMake our simulation run faster\u201d does not identify the simulation, its equations, scale, accuracy requirements, or bottleneck, so there is not enough evidence to choose quantum, HPC, or AI/ML. Use classical profiling and a representative benchmark first; treat the quantum match as a candidate to investigate only if the workload is specifically a coupled-oscillator problem with compatible inputs and outputs.",
         "workspace_guidance": {
-          "platform": "Azure CycleCloud",
+          "platform": "Azure CycleCloud (provisional benchmarking only)",
           "setup_steps": [
-            "Step 1: Collect workload details: governing equations, number of degrees of freedom, timestep count, numerical precision, solver type, memory footprint, input/output volume, and current wall-clock profile.",
-            "Step 2: Build a reproducible baseline in an Azure CycleCloud-managed SLURM cluster, measuring compute, memory bandwidth, communication, and I/O separately.",
-            "Step 3: Select the VM family from profiling: HBv4 for CPU/vectorized MPI workloads, or NDv6 for workloads with suitable GPU kernels.",
-            "Step 4: Optimize the dominant kernel using MPI, OpenMP, MPI-aware domain decomposition, GPU acceleration, checkpointing, and parallel storage as appropriate.",
-            "Step 5: Re-evaluate quantum applicability only if the simulation is a quantum Hamiltonian, quantum field, open-quantum-system, or otherwise naturally quantum problem with a precise input/output formulation."
+            "Record the simulation method, input and output sizes, accuracy target, runtime, and hardware; profile representative runs to identify the actual bottleneck.",
+            "Create a reproducible CPU baseline and, if profiling indicates GPU-suitable kernels, a GPU baseline; compare results at the same accuracy and workload size.",
+            "Use CycleCloud with SLURM to scale benchmark runs across suitable CPU or GPU nodes. Revisit platform selection once the workload and scaling behavior are known.",
+            "If the workload is confirmed to match a quantum algorithm, separately estimate state preparation, output extraction, fault-tolerant resources, and end-to-end runtime before considering an Azure Quantum experiment."
           ],
-          "recommended_resources": "Start with an Azure HBv4 cluster using SLURM, MPI, and HBM for memory-bandwidth-bound numerical simulation. Benchmark a small NDv6 GPU partition with CUDA, cuBLAS, cuSPARSE, or an applicable GPU solver if profiling shows substantial data-parallel acceleration. Size the cluster from measured memory capacity, interconnect bandwidth, checkpoint volume, and strong/weak scaling rather than from the vague request alone."
+          "recommended_resources": "No defensible VM size can be selected without the simulation and workload details. Start with a small Azure CycleCloud/SLURM benchmark on CPU nodes; test GPU nodes only if profiling shows substantial parallel numerical kernels. Size production resources from measured memory, scaling, and runtime."
         },
         "troyer_filters": {
           "F1_proven_speedup": true,
@@ -2378,33 +2377,31 @@
         "divincenzo_assessment": {
           "scalable_qubits": "not_yet",
           "initialization": "partial",
-          "coherence": "not_yet",
+          "coherence": "partial",
           "universal_gates": "partial",
           "measurement": "partial",
-          "summary": "No quantum hardware recommendation is justified because the workload is unspecified, and present systems still have major qubit-count, error-correction, coherence, and circuit-depth limitations for utility-scale simulation."
+          "summary": "Current hardware does not establish the scale, end-to-end circuit capability, and workload-specific performance needed to recommend quantum execution for this unspecified simulation."
         },
         "red_flags": [
-          "The deterministic match to Coupled Classical Oscillators Simulation is a retrieval artefact: a reported superpolynomial quantum speedup applies only to a precisely defined algorithmic problem and does not establish an advantage for an unspecified simulation.",
-          "F4 is false because the description does not establish that the simulated system is naturally quantum under the Feynman criterion; consequently, the six-filter quantum recommendation rule is not satisfied.",
-          "The database values for F1, F2, F3, and F5 are not evidence about this user's workload. They must be rechecked against the actual input representation, output requirements, oracle or Hamiltonian construction, and fault-tolerant resource estimates.",
-          "If this is a conventional PDE, finite-element, molecular-dynamics, or large linear-algebra simulation, Azure HPC is the more plausible near-term solution. The current description does not contain enough information to select the appropriate solver or VM family.",
-          "If a quantum approach such as Hamiltonian simulation or quantum phase estimation is eventually proposed, state preparation, observable measurement, error correction, and classical data extraction may dominate. Oracle and fault-tolerant gate costs must be included; an abstract superpolynomial result is not a practical speedup guarantee.",
-          "QAOA or VQE should not be selected merely because the word simulation appears: these methods have at most quadratic or no proven general advantage and would require a separate optimization or eigenvalue formulation."
+          "The problem statement supplies no simulation domain or workload characteristics; keyword scores are zero, so a specific algorithm or compute platform cannot be inferred.",
+          "The knowledge base reports a superpolynomial speedup for Coupled Classical Oscillators Simulation, but that result is not evidence that this user's simulation is a coupled-oscillator workload or that the claimed advantage applies to its inputs, outputs, and accuracy requirements.",
+          "The provided Troyer filter values are properties of the retrieved match, not a verified assessment of this user's workload. In particular, F2 and F3 require workload-specific I/O and fault-tolerant resource analysis; F6 is not meaningfully assessable without identifying an eigenvalue task and its guiding state.",
+          "If the claimed coupled-oscillator speedup is the disagreement under review: its stated superpolynomial class cannot be transferred to a generic simulation request without verifying the algorithm's problem assumptions and comparing end-to-end costs.",
+          "No QAOA or VQE recommendation is justified here; either would be heuristic rather than a proven general-purpose simulation speedup."
         ],
-        "hpc_alternative": "Use Azure CycleCloud with SLURM to run a profiled MPI/OpenMP baseline. HBv4 is a strong first choice for CPU vectorization, high memory bandwidth, and MPI numerical workloads; NDv6 is appropriate when the simulation has mature GPU kernels. Apply domain decomposition, nonblocking MPI, HBM-aware data placement, parallel checkpointing, and Azure managed parallel storage as dictated by profiling.",
-        "ai_alternative": "AI/ML is not currently indicated because no prediction, classification, surrogate-model, or unstructured-data task was specified. If repeated simulation calls are expensive, Azure AI Foundry or Azure Machine Learning could train a physics-informed neural network, operator-learning surrogate, or reduced-order model using simulation data, but accuracy, conservation laws, extrapolation behavior, and uncertainty must be validated against the numerical solver.",
-        "explanation": "The published verdict remains INCONCLUSIVE because the only available signal is a knowledge-base match to Coupled Classical Oscillators Simulation, classified there as having a superpolynomial quantum speedup. That classification cannot be transferred to the phrase \"make our simulation run faster\": the actual equations, system size, precision, initial conditions, observables, I/O requirements, and classical baseline are absent. The deterministic filters correctly mark F4 as false for the information provided, so the all-filters quantum condition is not met even though the database reports the other filters as true.\n\nA conventional numerical simulation would normally be evaluated first with profiling and an Azure HPC scaling experiment. Quantum simulation could become relevant if the workload is a naturally quantum Hamiltonian or open quantum system and has a compact quantum input, limited required observables, feasible state preparation, and a fault-tolerant resource estimate that beats classical tensor-network, sparse-linear-algebra, or HPC methods. For a generic classical simulation, however, current DiVincenzo limitations and data-loading/output costs make a quantum recommendation premature. AI/ML becomes relevant only if the goal is to learn a surrogate or reduced-order model rather than directly solve the simulation.",
+        "hpc_alternative": "For a conventional numerical simulation, profile first, then compare a parallel CPU implementation using MPI/OpenMP with GPU acceleration where the numerical kernels and memory access pattern suit it. Azure CycleCloud with SLURM can orchestrate repeatable scaling benchmarks; a specific VM family and cluster size require workload measurements.",
+        "ai_alternative": "AI/ML is not justified by the request alone. If the goal is to approximate or emulate simulation outputs from prior runs, investigate a trained surrogate model (for example, a PyTorch neural surrogate) and validate its error against the required physical accuracy; this is a different workload from accelerating an exact numerical solver.",
+        "explanation": "The deterministic routing remains INCONCLUSIVE: the request gives no indication whether this is fluid dynamics, molecular dynamics, a quantum-system simulation, a learned surrogate, or something else. The knowledge base's nearest match, Coupled Classical Oscillators Simulation, is reported as having a superpolynomial speedup, but a retrieved algorithm match is not an apples-to-apples comparison or independent verification that its assumptions fit this problem. The supplied filter booleans therefore describe that candidate match, not established properties of the user's simulation; the stated F4 failure is consistent with the absence of evidence that the workload is naturally quantum.\n\nFor a conventional numerical simulation, profiling and benchmarking an optimized classical solver on CPU/GPU HPC is the actionable next step; MPI/OpenMP or GPU kernels may help depending on the bottleneck. AI/ML surrogates are a possible alternative only if approximate outputs are acceptable and suitable training data exist. Quantum should be reconsidered only after the workload is specified and an end-to-end analysis establishes relevant input/output costs, error-correction overhead, crossover scale, and hardware feasibility. Hoefler, Haener and Troyer discuss these practical filters for quantum advantage; Azure CycleCloud documentation describes cluster orchestration, but neither establishes which solver or hardware wins for this unspecified workload.",
         "similar_problems": [
           "19_quantum_chromodynamics",
           "07_drug_discovery",
-          "18_photovoltaics"
+          "09_factorization"
         ],
         "references": [
-          "Hoefler, H\u00e4ner, and Troyer, \"Disentangling Hype from Practicality: On Realistically Achieving Quantum Advantage,\" Communications of the ACM, 2023.",
-          "Feynman, \"Simulating Physics with Computers,\" International Journal of Theoretical Physics, 1982.",
-          "Lloyd, \"Universal Quantum Simulators,\" Science, 1996.",
+          "Hoefler, Haener and Troyer, \u201cDisentangling Hype from Practicality: On Realistically Achieving Quantum Advantage,\u201d Communications of the ACM (2023), doi:10.1145/3571725.",
+          "Harrow, Hassidim and Lloyd, \u201cQuantum algorithm for solving linear systems of equations,\u201d Physical Review Letters 103, 150502 (2009), arXiv:0811.3171. Its applicability depends on restrictive input/output and conditioning assumptions; it is not a general recommendation for this request.",
           "Microsoft Learn, Azure CycleCloud documentation: https://learn.microsoft.com/azure/cyclecloud/",
-          "Error Correction Zoo, quantum error-correcting code taxonomy: https://errorcorrectionzoo.org/"
+          "Quantum Error Correction Zoo, code taxonomy (surface and qLDPC codes): https://errorcorrectionzoo.org/"
         ],
         "error_correction_codes": []
       },
@@ -2418,22 +2415,21 @@
       },
       "router_verdict": "INCONCLUSIVE",
       "router_platform": "INCONCLUSIVE",
-      "model_used": "gpt-5.6-luna-2026-07-09",
+      "model_used": "gpt-6-luna-2026-09-22",
+      "model_seconds": 28.11,
+      "used_agent": false,
       "citation_checks": [
         {
-          "ref": "Hoefler, H\u00e4ner, and Troyer, \"Disentangling Hype from Practicality: On Realistically Achieving Quantum Advantage,\" Commun",
-          "kind": "unresolvable",
-          "status": "no_target"
+          "ref": "Hoefler, Haener and Troyer, \u201cDisentangling Hype from Practicality: On Realistically Achieving Quantum Advantage,\u201d Commun",
+          "kind": "doi",
+          "url": "https://doi.org/10.1145/3571725",
+          "status": "http_403"
         },
         {
-          "ref": "Feynman, \"Simulating Physics with Computers,\" International Journal of Theoretical Physics, 1982.",
-          "kind": "unresolvable",
-          "status": "no_target"
-        },
-        {
-          "ref": "Lloyd, \"Universal Quantum Simulators,\" Science, 1996.",
-          "kind": "unresolvable",
-          "status": "no_target"
+          "ref": "Harrow, Hassidim and Lloyd, \u201cQuantum algorithm for solving linear systems of equations,\u201d Physical Review Letters 103, 15",
+          "kind": "arxiv",
+          "url": "https://arxiv.org/abs/0811.3171",
+          "status": "resolved"
         },
         {
           "ref": "Microsoft Learn, Azure CycleCloud documentation: https://learn.microsoft.com/azure/cyclecloud/",
@@ -2442,7 +2438,7 @@
           "status": "resolved"
         },
         {
-          "ref": "Error Correction Zoo, quantum error-correcting code taxonomy: https://errorcorrectionzoo.org/",
+          "ref": "Quantum Error Correction Zoo, code taxonomy (surface and qLDPC codes): https://errorcorrectionzoo.org/",
           "kind": "url",
           "url": "https://errorcorrectionzoo.org/",
           "status": "resolved"

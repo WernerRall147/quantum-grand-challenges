@@ -10,6 +10,11 @@ Generates embeddings via Azure OpenAI text-embedding-3-large.
 
 Usage:
     python knowledge/seed_knowledge_base.py
+
+Authentication is DefaultAzureCredential. With the Azure CLI, which issues tokens for its
+current account, first select the subscription that holds the search service:
+    az account set --subscription <subscription id>
+Then confirm with `python tooling/check_algorithm_index_drift.py`.
 """
 
 import json
@@ -18,6 +23,9 @@ import sys
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
 
 from azure.identity import DefaultAzureCredential
 from azure.search.documents.indexes import SearchIndexClient
@@ -35,6 +43,8 @@ from azure.search.documents.indexes.models import (
 from azure.search.documents import SearchClient
 from openai import AzureOpenAI
 
+from knowledge.search.index_content import VERBATIM_FIELDS, document_content, document_id  # noqa: E402
+
 # Config - endpoints follow the environment so this runs against your own resources.
 COSMOS_ENDPOINT = os.environ.get("COSMOS_ENDPOINT", "https://qgccosmoseval.documents.azure.com:443/")
 COSMOS_DATABASE = os.environ.get("COSMOS_DATABASE", "quantum_kb")
@@ -47,7 +57,6 @@ SEED_COSMOS = os.environ.get("QGC_SEED_COSMOS", "0") == "1"
 EMBEDDING_DEPLOYMENT = "text-embedding-3-large"
 EMBEDDING_DIMENSIONS = 3072
 
-ROOT = Path(__file__).resolve().parent.parent
 
 
 def get_credential():
@@ -253,7 +262,12 @@ def create_papers_search_index(search_credential):
 
 
 def index_algorithms_in_search(search_credential, openai_client):
-    """Push algorithm data into AI Search for hybrid queries."""
+    """Push algorithm data into AI Search for hybrid queries.
+
+    An embedding failure stops the run before anything is uploaded. A zero vector used to
+    be written in its place, which leaves the document in the index but unreachable by
+    vector search, and reports success.
+    """
     search_client = SearchClient(endpoint=SEARCH_ENDPOINT, index_name="quantum-algorithms", credential=search_credential)
 
     algo_path = ROOT / "knowledge" / "data" / "algorithm_zoo_index.json"
@@ -262,30 +276,23 @@ def index_algorithms_in_search(search_credential, openai_client):
 
     docs = []
     for algo in algorithms:
-        import re
-        doc_id = re.sub(r'[^a-z0-9_]', '', algo["name"].lower().replace(" ", "_").replace("'", "").replace("/", "_"))
-        content = f"{algo['name']}: {algo['category']}. Speedup: {algo['speedup_class']}. {algo.get('notes', '')} Classical: {algo['classical_best']}"
-
-        try:
-            embedding = embed_text(openai_client, content)
-        except Exception:
-            embedding = [0.0] * EMBEDDING_DIMENSIONS
+        content = document_content(algo)
+        embedding = embed_text(openai_client, content)
+        if not any(embedding):
+            raise RuntimeError(f"empty embedding for {algo['name']}; nothing was uploaded")
 
         docs.append({
-            "id": doc_id,
-            "name": algo["name"],
-            "category": algo["category"],
-            "speedup_class": algo["speedup_class"],
+            "id": document_id(algo),
+            **{field: algo[field] for field in VERBATIM_FIELDS},
             "content": content,
-            "troyer_verdict": algo["troyer_verdict"],
-            "io_bottleneck": algo["io_bottleneck"],
-            "naturally_quantum": algo["naturally_quantum"],
             "embedding": embedding,
         })
 
     result = search_client.upload_documents(documents=docs)
     succeeded = sum(1 for r in result if r.succeeded)
     print(f"AI Search: indexed {succeeded}/{len(docs)} algorithms")
+    if succeeded != len(docs):
+        raise SystemExit(f"AI Search rejected {len(docs) - succeeded} of {len(docs)} documents")
 
 
 def main():

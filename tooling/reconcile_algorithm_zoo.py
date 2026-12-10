@@ -1,6 +1,6 @@
 """Account for every algorithm in the Quantum Algorithm Zoo against the index that decides.
 
-The index the router reads holds 47 entries. The Zoo holds 74. Those numbers were never
+When this was written the index the router reads held 47 entries and the Zoo 74. Those numbers were never
 reconciled, and the obvious way to reconcile them does not work: matching on name reports
 "Factoring" and "Linear Systems" as missing from an index containing Shor's Algorithm and
 HHL. The Zoo names the problem, we tend to name the algorithm or its author, and no amount
@@ -18,9 +18,11 @@ entry cannot sit unnoticed waiting for someone to remember it. Run in CI hermeti
 nightly after re-fetching the live Zoo, which is what turns "the Zoo changed" into a build
 failure instead of a loose end.
 
-Reconciled 2026-08-25: 31 matched, 22 excluded, 21 candidates, of which 17 carry a
-superpolynomial or exponential claim. Those 17 are problems the router structurally cannot
-return QUANTUM for, however well it reasons.
+Reconciled 2026-08-25 against 74 Zoo algorithms: 31 matched, 22 excluded, 21 candidates, of
+which 17 carried a superpolynomial or exponential claim. Reconciled again 2026-12-10, after the
+Zoo split and renamed sections, against 96: 35 matched, 33 excluded, 28 candidates, of which 20
+carry a superpolynomial or exponential claim. Those are problems the router structurally cannot
+return QUANTUM for, however well it reasons. The script prints the current counts.
 """
 
 from __future__ import annotations
@@ -57,13 +59,20 @@ def reconcile(zoo_algorithms: list[dict], our_names: list[str], ledger: dict) ->
 
     result: dict[str, list] = {
         "matched": [], "excluded": [], "candidates": [], "unreconciled": [],
-        "dangling_aliases": [], "strong_candidates": [],
+        "dangling_aliases": [], "strong_candidates": [], "stale_dispositions": [],
     }
 
     our_names_set = set(our_names)
     for key, target in aliases.items():
         if target not in our_names_set:
             result["dangling_aliases"].append((key, target))
+
+    # A key for a section the Zoo no longer has keeps a disposition counted for nothing,
+    # and hides that whatever replaced the section still needs one.
+    zoo_keys = {normalise(a["name"]) for a in zoo_algorithms}
+    for section, keys in (("aliases", aliases), ("candidates", candidates), ("excluded", excluded)):
+        result["stale_dispositions"].extend(
+            (section, key) for key in sorted(keys) if key not in zoo_keys)
 
     for algorithm in zoo_algorithms:
         name = algorithm["name"]
@@ -123,6 +132,13 @@ def main() -> int:
         print("An index rename turns a reconciled match back into an untracked gap.")
         for key, target in result["dangling_aliases"]:
             print(f"  {key} -> {target}")
+
+    if result["stale_dispositions"]:
+        failed = True
+        print("\nFAIL: ledger keys name Zoo sections that no longer exist.")
+        print("The Zoo splits and renames sections; re-key or remove these.")
+        for section, key in result["stale_dispositions"]:
+            print(f"  {section}: {key}")
 
     if result["unreconciled"]:
         failed = True

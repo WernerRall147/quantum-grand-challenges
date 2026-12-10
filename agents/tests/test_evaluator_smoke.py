@@ -1104,3 +1104,30 @@ class TestAlgorithmIndexDriftDetection:
         docs = [{"id": "a", "name": "Shor's Algorithm"}]
         problems = self._drift(["Shor's Algorithm"], 1, docs, 1000)
         assert any("page size" in p for p in problems), problems
+
+    def test_catches_a_document_whose_text_the_file_has_corrected(self):
+        """The drift that passed this check for seven weeks: #303 corrected Shor's note in
+        the file, nobody reseeded, and the live index kept serving "~4000 logical qubits"."""
+        docs = [{"id": "a", "name": "Shor's Algorithm",
+                 "content": "Needs ~4000 logical qubits", "speedup_class": "superpolynomial"}]
+        expected = {"Shor's Algorithm": {"content": "about 1,400 logical qubits",
+                                         "speedup_class": "superpolynomial"}}
+        problems = self._drift(["Shor's Algorithm"], 1, docs, 1, expected)
+        assert problems == ["Shor's Algorithm is stale in the index; these fields differ "
+                            "from the file: content"]
+
+    def test_catches_a_routing_field_the_file_has_changed(self):
+        docs = [{"id": "q", "name": "QAOA", "speedup_class": "quadratic_at_most"}]
+        problems = self._drift(["QAOA"], 1, docs, 1, {"QAOA": {"speedup_class": "none_proven"}})
+        assert any("speedup_class" in p for p in problems), problems
+
+    def test_the_check_expects_exactly_what_the_seeder_writes(self):
+        """Both build documents from knowledge/search/index_content.py, so a format change
+        in one cannot leave the other comparing against text that is never written."""
+        source = (ROOT / "knowledge" / "seed_knowledge_base.py").read_text(encoding="utf-8")
+        assert "document_content(algo)" in source and "VERBATIM_FIELDS" in source
+        from knowledge.search.index_content import document_content
+        shor = {"name": "Shor's Algorithm", "category": "Number Theory",
+                "speedup_class": "superpolynomial", "notes": "N.", "classical_best": "GNFS"}
+        assert document_content(shor) == (
+            "Shor's Algorithm: Number Theory. Speedup: superpolynomial. N. Classical: GNFS")

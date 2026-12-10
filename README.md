@@ -18,6 +18,8 @@ The evaluator says **no** more often than yes. That is the point: 11 of our own 
 | I want to... | Do this | Needs |
 |---|---|---|
 | **Try it, no setup** | Open the [live evaluator](https://wernerrall147.github.io/quantum-grand-challenges/evaluate/) | Nothing |
+| **See what the evaluator already answered** | Browse the [solution library](https://wernerrall147.github.io/quantum-grand-challenges/library/) | Nothing |
+| **Plan for post-quantum cryptography** | Read the sourced [quantum safety page](https://wernerrall147.github.io/quantum-grand-challenges/quantum-safety/) | Nothing |
 | **Run a problem locally** | [Run a problem](#run-a-problem) | Python 3.11+ |
 | **Run the whole app myself** | [Self-host the evaluator](#self-host-the-evaluator) | Azure sub with AI Search + OpenAI |
 | **Evaluate my own problem from the CLI** | [CLI evaluator](#cli-evaluator) | Access to a knowledge-base index |

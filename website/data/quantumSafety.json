@@ -96,6 +96,11 @@
       "title": "Microsoft Learn, Security Adoption Framework: plan cryptographic agility and post-quantum readiness",
       "url": "https://learn.microsoft.com/security/saf/foundations/post-quantum-cryptography-readiness",
       "accessed": "2026-12-08"
+    },
+    "khattar-2026": {
+      "title": "Khattar, Zalcman, Ekera, Babbush and Gidney, Quantum attacks on elliptic curve cryptography within the block times of most cryptocurrencies, arXiv:2612.13694v1",
+      "url": "https://arxiv.org/abs/2612.13694v1",
+      "accessed": "2026-12-10"
     }
   },
   "bottom_line": [
@@ -124,6 +129,15 @@
       "conditions": "A square grid of qubits with nearest-neighbour connections, a uniform 0.1% gate error rate, a 1 microsecond surface code cycle and a 10 microsecond control reaction time. No machine with these properties exists.",
       "sources": [
         "gidney-2025"
+      ]
+    },
+    {
+      "family": "Elliptic-curve keys in cryptocurrencies (secp256k1)",
+      "effect": "Also broken by Shor's algorithm. The estimate below is the time to recover one key once it is known, the quantity that decides on-spend attacks within cryptocurrency block times.",
+      "estimate": "With a fleet of machines primed before the target key is known, a published estimate puts recovery of one secp256k1 private key at about 21 seconds, using at most 13 quantumly networked or 37 classically networked machines on a fast-clock superconducting architecture.",
+      "conditions": "Every machine in the fleet is a large fault-tolerant quantum computer, and the priming is done in advance. No such machine exists; this is an estimate, not a forecast of when one will.",
+      "sources": [
+        "khattar-2026"
       ]
     },
     {

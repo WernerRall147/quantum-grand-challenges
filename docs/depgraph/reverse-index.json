@@ -116,6 +116,11 @@
     "tooling/sota_watch.py",
     "tooling/test_sota_watch.py"
   ],
+  "knowledge/search/index_content.py": [
+    "agents/tests/test_evaluator_smoke.py",
+    "knowledge/seed_knowledge_base.py",
+    "tooling/check_algorithm_index_drift.py"
+  ],
   "knowledge/search/kb_client.py": [
     "agents/evaluations/run_eval.py",
     "agents/evaluations/run_foundry_eval.py",

@@ -1,14 +1,14 @@
 {
   "repo_relative_root": ".",
   "counts": {
-    "tracked": 1380,
-    "code_files": 346,
-    "python": 272,
+    "tracked": 1381,
+    "code_files": 347,
+    "python": 273,
     "qsharp": 58,
     "ts": 16,
-    "edges": 316,
+    "edges": 319,
     "roots": 328,
-    "reachable": 371
+    "reachable": 372
   },
   "nodes": [
     ".github/hooks/scripts/agent_gates.py",
@@ -60,6 +60,7 @@
     "knowledge/ingest/algorithm_zoo_parser.py",
     "knowledge/ingest/arxiv_ingester.py",
     "knowledge/ingest/mit_xpro_ingester.py",
+    "knowledge/search/index_content.py",
     "knowledge/search/kb_client.py",
     "knowledge/seed_knowledge_base.py",
     "libs/common/src/Utils.qs",
@@ -740,6 +741,10 @@
       "agents/orchestrator/output_schema.py"
     ],
     [
+      "agents/tests/test_evaluator_smoke.py",
+      "knowledge/search/index_content.py"
+    ],
+    [
       "agents/tests/test_kb_endpoints.py",
       "agents/classifier/platform_router.py"
     ],
@@ -778,6 +783,10 @@
     [
       "agents/tests/test_zoo_reconciliation.py",
       "tooling/reconcile_algorithm_zoo.py"
+    ],
+    [
+      "knowledge/seed_knowledge_base.py",
+      "knowledge/search/index_content.py"
     ],
     [
       "problems/01_hubbard/Makefile",
@@ -1186,6 +1195,10 @@
     [
       "tooling/azure/validate_azure_env.py",
       "tooling/azure/azure_env.py"
+    ],
+    [
+      "tooling/check_algorithm_index_drift.py",
+      "knowledge/search/index_content.py"
     ],
     [
       "tooling/ci_validate_qsharp.py",

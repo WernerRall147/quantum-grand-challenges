@@ -62,6 +62,14 @@ class TestTheGuardsFire:
         result = reconcile(zoo(("Factoring", "Superpolynomial")), renamed, LEDGER)
         assert result["dangling_aliases"] == [("factoring", "Shor's Algorithm")]
 
+    def test_a_disposition_for_a_section_the_zoo_dropped_is_caught(self):
+        """The Zoo splits and renames sections. A ledger key left behind keeps counting a
+        disposition for nothing, and hides that the section's replacement needs one."""
+        result = reconcile(zoo(("Factoring", "Superpolynomial")), OURS, LEDGER)
+        assert result["stale_dispositions"] == [
+            ("candidates", "zeta functions"), ("excluded", "ordered search"),
+        ]
+
     def test_only_strong_claims_are_flagged_as_structural_gaps(self):
         """A polynomial gap cannot produce a QUANTUM verdict anyway, so it is not urgent."""
         ledger = {"aliases": {}, "excluded": {},
@@ -93,6 +101,10 @@ class TestTheRealFilesReconcile:
 
         assert result["dangling_aliases"] == [], (
             "an alias points at an index entry that no longer exists"
+        )
+        assert result["stale_dispositions"] == [], (
+            "these ledger keys name no Zoo section; remove or re-key them: "
+            f"{result['stale_dispositions']}"
         )
         assert result["unreconciled"] == [], (
             "these Zoo algorithms have no disposition; add them to "

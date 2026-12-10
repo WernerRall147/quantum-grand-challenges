@@ -1,0 +1,330 @@
+{
+  "schema_version": "1.0",
+  "reviewed": "2026-12-08",
+  "sources": {
+    "nist-ir-8547-news": {
+      "title": "NIST Report Provides Guidelines for Transition to Post-Quantum Cryptography Standards (NIST news, 2026-10-27)",
+      "url": "https://www.nist.gov/news-events/news/2026/10/nist-report-provides-guidelines-transition-post-quantum-cryptography",
+      "accessed": "2026-12-08"
+    },
+    "nist-ir-8547": {
+      "title": "NIST IR 8547, Transition to Post-Quantum Cryptography Standards (final, 2026-10-27)",
+      "url": "https://csrc.nist.gov/pubs/ir/8547/final",
+      "accessed": "2026-12-08"
+    },
+    "nist-faq-aes": {
+      "title": "NIST PQC FAQs: should we double the key length for AES now?",
+      "url": "https://csrc.nist.gov/projects/post-quantum-cryptography/faqs",
+      "accessed": "2026-12-08"
+    },
+    "nist-hqc": {
+      "title": "NIST Selects HQC as Fifth Algorithm for Post-Quantum Encryption (NIST news, 2025-03-11)",
+      "url": "https://www.nist.gov/news-events/news/2025/03/nist-selects-hqc-fifth-algorithm-post-quantum-encryption",
+      "accessed": "2026-12-08"
+    },
+    "fips-203": {
+      "title": "FIPS 203, Module-Lattice-Based Key-Encapsulation Mechanism Standard",
+      "url": "https://csrc.nist.gov/pubs/fips/203/final",
+      "accessed": "2026-12-08"
+    },
+    "fips-204": {
+      "title": "FIPS 204, Module-Lattice-Based Digital Signature Standard",
+      "url": "https://csrc.nist.gov/pubs/fips/204/final",
+      "accessed": "2026-12-08"
+    },
+    "fips-205": {
+      "title": "FIPS 205, Stateless Hash-Based Digital Signature Standard",
+      "url": "https://csrc.nist.gov/pubs/fips/205/final",
+      "accessed": "2026-12-08"
+    },
+    "eo-14412": {
+      "title": "Executive Order 14412, Securing the Nation Against Advanced Cryptographic Attacks (Federal Register, 2026-06-25)",
+      "url": "https://www.federalregister.gov/documents/2026/06/25/2026-12909/securing-the-nation-against-advanced-cryptographic-attacks",
+      "accessed": "2026-12-08"
+    },
+    "ncsc-timelines": {
+      "title": "NCSC, Timelines for migration to post-quantum cryptography",
+      "url": "https://www.ncsc.gov.uk/guidance/pqc-migration-timelines",
+      "accessed": "2026-12-08"
+    },
+    "gidney-2025": {
+      "title": "Gidney, How to factor 2048 bit RSA integers with less than a million noisy qubits, arXiv:2505.15917v1",
+      "url": "https://arxiv.org/abs/2505.15917v1",
+      "accessed": "2026-12-08"
+    },
+    "ms-qsp-2026": {
+      "title": "Microsoft Security Blog, Accelerating the quantum-safe timeline (2026-06-30)",
+      "url": "https://www.microsoft.com/en-us/security/blog/2026/06/30/microsoft-advances-quantum-safe-security-as-the-risk-timeline-shifts/",
+      "accessed": "2026-12-08"
+    },
+    "ms-pqc-ga": {
+      "title": "Microsoft Security Community Blog, Post-Quantum Cryptography APIs Now Generally Available on Microsoft Platforms (2025-11-18)",
+      "url": "https://techcommunity.microsoft.com/blog/microsoft-security-blog/post-quantum-cryptography-apis-now-generally-available-on-microsoft-platforms/4469093",
+      "accessed": "2026-12-08"
+    },
+    "learn-windows-crypto": {
+      "title": "Microsoft Learn, Windows security: cryptography and certificate management (post-quantum cryptography at a glance)",
+      "url": "https://learn.microsoft.com/windows/security/operating-system-security/system-security/cryptography-certificate-mgmt#post-quantum-cryptography-at-a-glance",
+      "accessed": "2026-12-08"
+    },
+    "learn-tls-groups": {
+      "title": "Microsoft Learn, TLS Supported Groups in Windows 11 versions 24H2 and later",
+      "url": "https://learn.microsoft.com/windows/win32/secauthn/tls-supported-groups-in-windows-11-24h2-and-later",
+      "accessed": "2026-12-08"
+    },
+    "learn-adcs-mldsa": {
+      "title": "Microsoft Learn, Configure certificate templates for ML-DSA (AD CS)",
+      "url": "https://learn.microsoft.com/windows-server/identity/ad-cs/configure-ml-dsa-certificate-templates",
+      "accessed": "2026-12-08"
+    },
+    "learn-secure-boot-pqc": {
+      "title": "Microsoft Learn, PQC Requirements for UEFI Secure Boot on Windows Devices",
+      "url": "https://learn.microsoft.com/windows-hardware/manufacture/desktop/pqc-uefi-secure-boot-requirements-windows-devices",
+      "accessed": "2026-12-08"
+    },
+    "learn-dotnet10-crypto": {
+      "title": "Microsoft Learn, What's new in .NET libraries for .NET 10: post-quantum cryptography",
+      "url": "https://learn.microsoft.com/dotnet/core/whats-new/dotnet-10/libraries#post-quantum-cryptography-pqc",
+      "accessed": "2026-12-08"
+    },
+    "learn-dotnet11-crypto": {
+      "title": "Microsoft Learn, What's new in .NET libraries for .NET 11: cryptography",
+      "url": "https://learn.microsoft.com/dotnet/core/whats-new/dotnet-11/libraries#cryptography",
+      "accessed": "2026-12-08"
+    },
+    "learn-saf-pqc": {
+      "title": "Microsoft Learn, Security Adoption Framework: plan cryptographic agility and post-quantum readiness",
+      "url": "https://learn.microsoft.com/security/saf/foundations/post-quantum-cryptography-readiness",
+      "accessed": "2026-12-08"
+    }
+  },
+  "bottom_line": [
+    {
+      "text": "No cryptanalytically relevant quantum computer exists today. NIST describes such a device as one that would threaten today's public-key encryption, and says quantum computers are still in development.",
+      "sources": [
+        "nist-ir-8547-news"
+      ]
+    },
+    {
+      "text": "Data encrypted today is already exposed to \"harvest now, decrypt later\": an adversary can record it now and decrypt it once such a machine exists. That is why NIST suggests prioritising post-quantum key establishment (FIPS 203) for data that must stay secret for a long time.",
+      "sources": [
+        "nist-ir-8547-news"
+      ]
+    },
+    {
+      "text": "Every date on this page is a migration deadline or a product target. None is a forecast of when a cryptanalytically relevant quantum computer will exist.",
+      "sources": []
+    }
+  ],
+  "threats": [
+    {
+      "family": "Public-key cryptography: RSA, elliptic-curve and finite-field Diffie-Hellman and signatures",
+      "effect": "Broken by Shor's algorithm on a large fault-tolerant quantum computer. This is why it must be replaced.",
+      "estimate": "The lowest published resource estimate for factoring a 2048-bit RSA integer is less than a week on fewer than a million noisy qubits, down from eight hours on 20 million noisy qubits in Gidney and Ekera 2019.",
+      "conditions": "A square grid of qubits with nearest-neighbour connections, a uniform 0.1% gate error rate, a 1 microsecond surface code cycle and a 10 microsecond control reaction time. No machine with these properties exists.",
+      "sources": [
+        "gidney-2025"
+      ]
+    },
+    {
+      "family": "Symmetric ciphers and hashes: AES, SHA-2, SHA-3",
+      "effect": "Grover's algorithm gives at most a quadratic speedup on key search, and it parallelises badly. NIST: \"it is quite likely that Grover's algorithm will provide little or no advantage in attacking AES, and AES 128 will remain secure for decades to come.\"",
+      "estimate": null,
+      "conditions": null,
+      "sources": [
+        "nist-faq-aes"
+      ]
+    }
+  ],
+  "standards": [
+    {
+      "id": "FIPS 203",
+      "name": "ML-KEM",
+      "purpose": "Key encapsulation (key establishment)",
+      "status": "Final standard, August 2024",
+      "sources": [
+        "fips-203"
+      ]
+    },
+    {
+      "id": "FIPS 204",
+      "name": "ML-DSA",
+      "purpose": "Digital signatures",
+      "status": "Final standard, August 2024",
+      "sources": [
+        "fips-204"
+      ]
+    },
+    {
+      "id": "FIPS 205",
+      "name": "SLH-DSA",
+      "purpose": "Hash-based digital signatures",
+      "status": "Final standard, August 2024",
+      "sources": [
+        "fips-205"
+      ]
+    },
+    {
+      "id": "HQC",
+      "name": "HQC",
+      "purpose": "Key encapsulation, a backup to ML-KEM based on different mathematics",
+      "status": "Selected by NIST in March 2025; not yet a final standard (NIST then expected a final standard in 2027)",
+      "sources": [
+        "nist-hqc"
+      ]
+    },
+    {
+      "id": "NIST IR 8547",
+      "name": "Transition guidance",
+      "purpose": "Identifies the quantum-vulnerable algorithms in NIST's standards and the post-quantum standards that replace them; supports EO 14412 and OMB M-26-15",
+      "status": "Final, 27 October 2026",
+      "sources": [
+        "nist-ir-8547",
+        "nist-ir-8547-news"
+      ]
+    }
+  ],
+  "timelines": [
+    {
+      "who": "UK organisations (NCSC guidance)",
+      "date": "2028",
+      "what": "Complete discovery and assessment, and an initial migration plan",
+      "scope": "Guidance, not regulation",
+      "sources": [
+        "ncsc-timelines"
+      ]
+    },
+    {
+      "who": "Windows UEFI Secure Boot",
+      "date": "Windows 2028 release cycle",
+      "what": "Target for PQC Secure Boot trust as the default on new systems; Windows 27H2 is the PQC-capable milestone, off by default",
+      "scope": "Qualifying new Windows devices",
+      "sources": [
+        "learn-secure-boot-pqc"
+      ]
+    },
+    {
+      "who": "Microsoft",
+      "date": "2029",
+      "what": "Goal to transition Microsoft's products and services to PQC, brought forward in June 2026",
+      "scope": "Microsoft's own products and services",
+      "sources": [
+        "ms-qsp-2026"
+      ]
+    },
+    {
+      "who": "US federal agencies",
+      "date": "2030-12-31",
+      "what": "PQC for key establishment in high value assets (HVAs) and high impact systems",
+      "scope": "HVAs and high impact systems only, excluding National Security Systems",
+      "sources": [
+        "eo-14412"
+      ]
+    },
+    {
+      "who": "US federal agencies",
+      "date": "2031-12-31",
+      "what": "PQC for digital signatures in high value assets (HVAs) and high impact systems",
+      "scope": "HVAs and high impact systems only, excluding National Security Systems",
+      "sources": [
+        "eo-14412"
+      ]
+    },
+    {
+      "who": "UK organisations (NCSC guidance)",
+      "date": "2031",
+      "what": "Complete the highest-priority migration activities",
+      "scope": "Guidance, not regulation",
+      "sources": [
+        "ncsc-timelines"
+      ]
+    },
+    {
+      "who": "US federal systems",
+      "date": "2035",
+      "what": "Primary target for completing the migration to PQC, set by National Security Memorandum 10",
+      "scope": "Federal systems",
+      "sources": [
+        "nist-ir-8547-news"
+      ]
+    },
+    {
+      "who": "UK organisations (NCSC guidance)",
+      "date": "2035",
+      "what": "Complete migration to PQC",
+      "scope": "Guidance, not regulation",
+      "sources": [
+        "ncsc-timelines"
+      ]
+    }
+  ],
+  "platform": [
+    {
+      "product": "Windows 11 and Windows Server 2025",
+      "status": "Generally available",
+      "detail": "ML-KEM (512, 768, 1024) and ML-DSA (44, 65, 87) through Cryptography API: Next Generation (CNG) and the certificate functions, from the November 2025 Windows update. Windows also supports composite ML-DSA/ECDSA signatures; HPKE support for CNG is under development.",
+      "sources": [
+        "ms-pqc-ga",
+        "learn-windows-crypto"
+      ]
+    },
+    {
+      "product": "Windows TLS (Schannel)",
+      "status": "Preview, off by default",
+      "detail": "Post-quantum ML-KEM groups are in Windows Insider Preview builds for Windows 11 and Windows Server 2025. They are disabled by default and must be enabled by configuration.",
+      "sources": [
+        "learn-tls-groups"
+      ]
+    },
+    {
+      "product": "Active Directory Certificate Services",
+      "status": "Documented",
+      "detail": "ML-DSA certificate templates need a CNG Key Storage Provider and the Signature purpose; ML-DSA signs and does not encrypt.",
+      "sources": [
+        "learn-adcs-mldsa"
+      ]
+    },
+    {
+      "product": ".NET 10",
+      "status": "Generally available, parts experimental",
+      "detail": "MLKem, MLDsa and SlhDsa types, available where the system library is OpenSSL 3.5 or newer, or Windows CNG with PQC support. MLDsa, SlhDsa and CompositeMLDsa are marked experimental (SYSLIB5006); check IsSupported at run time.",
+      "sources": [
+        "learn-dotnet10-crypto",
+        "ms-pqc-ga"
+      ]
+    },
+    {
+      "product": ".NET 11",
+      "status": "Experimental",
+      "detail": "CompositeMLKem, which combines post-quantum and classical key encapsulation, and Hpke.",
+      "sources": [
+        "learn-dotnet11-crypto"
+      ]
+    }
+  ],
+  "first_steps": {
+    "intro": "Microsoft's Security Adoption Framework treats PQC readiness as a cryptographic-agility programme, not a one-off algorithm swap:",
+    "steps": [
+      "Discover where vulnerable algorithms are used and which systems depend on them.",
+      "Evaluate vendor and platform support timelines for quantum-resistant options.",
+      "Plan phased migration waves and rollback-safe change windows.",
+      "Implement with governance, testing and evidence tracking."
+    ],
+    "priority": "Start with high-value assets, identity and control planes, core trust services, and data that must stay confidential for a long time.",
+    "sources": [
+      "learn-saf-pqc"
+    ]
+  },
+  "repository": [
+    {
+      "title": "What the evaluator says about breaking RSA",
+      "detail": "The evaluator's recorded answers to factoring RSA-2048, with the filters it applied and the references it checked.",
+      "href": "/library/?q=RSA"
+    },
+    {
+      "title": "Problem 10, archived: post-quantum cryptography",
+      "detail": "A Grover key-search demonstration on 3 to 5 qubits and a toy lattice-attack cost formula. Archived on purpose: neither is a security estimate.",
+      "href": "https://github.com/WernerRall147/quantum-grand-challenges/tree/main/problems/archived/10_post_quantum_cryptography"
+    }
+  ]
+}

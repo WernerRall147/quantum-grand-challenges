@@ -279,7 +279,12 @@ QUALIFIED = [
     ),
     pytest.param(
         (r"secp256k1|elliptic", r"\b21 seconds"),
-        (r"primed", r"13 quantumly networked", r"37 classically networked", r"superconducting"),
+        (
+            r"\bprimed before the target (?:public )?key is known\b",
+            r"13 quantumly networked",
+            r"37 classically networked",
+            r"fast[- ]clock superconducting",
+        ),
         "Khattar et al. (arXiv:2612.13694v1, abstract) estimate ~21 s per key only after a fleet of "
         "at most 13 quantumly or 37 classically networked machines has been primed before the target "
         "key is known, on a fast-clock superconducting architecture. One machine, unprimed, takes far "

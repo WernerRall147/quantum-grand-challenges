@@ -425,8 +425,12 @@ export default function EvaluatePage() {
         <h1 style={{ fontSize: '2.5rem', marginTop: '1rem', marginBottom: '0.5rem' }}>
           Quantum Advantage Evaluator
         </h1>
-        <p style={{ color: '#666', fontSize: '1.1rem', marginBottom: '2rem' }}>
+        <p style={{ color: '#666', fontSize: '1.1rem', marginBottom: '0.75rem' }}>
           Describe your computational problem. We&apos;ll evaluate whether it&apos;s better solved on a quantum computer, AI/ML, or Azure HPC  then guide you to the right Azure workspace. Backed by Troyer&apos;s utility-scale filters and DiVincenzo&apos;s hardware-readiness criteria.
+        </p>
+        <p style={{ color: '#64748b', fontSize: '0.9rem', marginBottom: '2rem' }}>
+          See what it has already answered in the{' '}
+          <Link href="/library/" style={{ color: '#0070f3', textDecoration: 'none', fontWeight: 600 }}>solution library</Link>.
         </p>
 
         {/* Input */}

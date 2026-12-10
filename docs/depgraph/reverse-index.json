@@ -74,7 +74,8 @@
   ],
   "agents/evaluations/score_narrative.py": [
     ".github/workflows/ci-cd.yml",
-    "agents/tests/test_evaluator_smoke.py"
+    "agents/tests/test_evaluator_smoke.py",
+    "tooling/reporting/build_solution_library.py"
   ],
   "agents/evaluations/verdict_evaluator.py": [
     "agents/evaluations/run_foundry_eval.py",
@@ -527,6 +528,9 @@
   "tooling/reporting/audit_azure_run_history_metrics.py": [
     ".github/workflows/nightly.yml"
   ],
+  "tooling/reporting/build_solution_library.py": [
+    "tooling/test_solution_library.py"
+  ],
   "tooling/reporting/check_homepage_stats.py": [
     ".github/workflows/ci-cd.yml"
   ],
@@ -562,6 +566,9 @@
   ],
   "tooling/submit_one_kernel.py": [
     "tooling/test_submit_one_kernel.py"
+  ],
+  "tooling/test_advantage_claims.py": [
+    "tooling/reporting/build_solution_library.py"
   ],
   "tooling/test_agent_harness.py": [
     ".github/workflows/copilot-setup-steps.yml"
@@ -640,10 +647,16 @@
     "website/pages/index.tsx",
     "website/pages/problems/[problem].tsx"
   ],
+  "website/data/quantumSafety.json": [
+    "website/pages/quantum-safety.tsx"
+  ],
   "website/data/resourceEstimates.json": [
     "website/pages/compare.tsx",
     "website/pages/index.tsx",
     "website/pages/problems/[problem].tsx"
+  ],
+  "website/data/solutionLibrary.json": [
+    "website/pages/library.tsx"
   ],
   "website/data/stageDEvidence.json": [
     "website/pages/problems/[problem].tsx"

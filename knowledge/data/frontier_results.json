@@ -558,6 +558,273 @@
           ]
         }
       ]
+    },
+    {
+      "id": "khattar-2026-ecdlp-fleet",
+      "citation": {
+        "authors": [
+          "Tanuj Khattar",
+          "Adam Zalcman",
+          "Martin Ekerå",
+          "Ryan Babbush",
+          "Craig Gidney"
+        ],
+        "title": "Quantum attacks on elliptic curve cryptography within the block times of most cryptocurrencies",
+        "year": 2026
+      },
+      "identifiers": {
+        "arxiv": "2612.13694v1"
+      },
+      "source_url": "https://arxiv.org/abs/2612.13694v1",
+      "read_on": "2026-12-10",
+      "kind": "preprint",
+      "related_problems": [
+        "09_factorization",
+        "10_post_quantum_cryptography"
+      ],
+      "related_zoo_entries": [
+        "Discrete Logarithm",
+        "Shor's Algorithm"
+      ],
+      "claims": [
+        {
+          "statement": "We estimate that at most 13 quantumly networked machines or at most 37 classically networked machines are sufficient to cut the private-key recovery time down to ~21 seconds on a fast-clock superconducting architecture for the secp256k1 elliptic curve group used by major cryptocurrencies.",
+          "quoted": true,
+          "location": "Abstract",
+          "conditions": [
+            "The secp256k1 elliptic curve group",
+            "A fast-clock superconducting architecture",
+            "Machines primed in a pre-key phase before the target public key is known; the time is the post-key latency",
+            "A fleet of machines, entangled over a quantum network or coordinated classically"
+          ],
+          "evidence": "analytical-estimate",
+          "does_not_establish": [
+            "Execution on quantum hardware",
+            "That any such machine, or fleet, exists",
+            "A forecast of when one will"
+          ],
+          "numbers": [
+            {
+              "quantity": "Private-key recovery time after priming",
+              "relation": "~",
+              "value": 21,
+              "unit": "seconds",
+              "qualifiers": [
+                "secp256k1",
+                "Fast-clock superconducting architecture",
+                "At most 13 quantumly or 37 classically networked machines"
+              ]
+            },
+            {
+              "quantity": "Quantumly networked machines sufficient",
+              "relation": "<=",
+              "value": 13,
+              "unit": "machines",
+              "qualifiers": [
+                "For ~21 s recovery on secp256k1",
+                "Fast-clock superconducting architecture"
+              ]
+            },
+            {
+              "quantity": "Classically networked machines sufficient",
+              "relation": "<=",
+              "value": 37,
+              "unit": "machines",
+              "qualifiers": [
+                "For ~21 s recovery on secp256k1",
+                "Fast-clock superconducting architecture"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "mukhopadhyay-2026-jacobi-factoring",
+      "citation": {
+        "authors": [
+          "Priyanka Mukhopadhyay",
+          "Patrick Rall",
+          "Elisa B. Marty",
+          "Hari Krovi"
+        ],
+        "title": "Improved quantum algorithm for factoring integers with Jacobi symbol",
+        "year": 2026
+      },
+      "identifiers": {
+        "arxiv": "2612.06046v1"
+      },
+      "source_url": "https://arxiv.org/abs/2612.06046v1",
+      "read_on": "2026-12-10",
+      "kind": "preprint",
+      "related_problems": [
+        "09_factorization"
+      ],
+      "related_zoo_entries": [
+        "Shor's Algorithm"
+      ],
+      "claims": [
+        {
+          "statement": "Based on a simple analysis of fault-tolerant superconducting architectures, we expect quantum advantage for factoring numbers with about 960 bits and a square-free part of up to 320 bits: existing classical methods may take several years while quantum architectures need under an hour to under a day and about 1900 logical qubits.",
+          "quoted": true,
+          "location": "Abstract",
+          "conditions": [
+            "Square-free decomposition, a structured factoring problem, not general RSA moduli",
+            "Numbers of about 960 bits with a square-free part of up to 320 bits",
+            "The authors' own 'simple analysis' of fault-tolerant superconducting architectures"
+          ],
+          "evidence": "analytical-estimate",
+          "does_not_establish": [
+            "Execution on quantum hardware",
+            "Any cost for factoring RSA-2048 or other general semiprimes",
+            "Quantum advantage: the classical comparison is an expectation stated in the abstract"
+          ],
+          "numbers": [
+            {
+              "quantity": "Logical qubits",
+              "relation": "~",
+              "value": 1900,
+              "unit": "logical qubits",
+              "qualifiers": [
+                "About 960-bit numbers with a square-free part of up to 320 bits",
+                "Fault-tolerant superconducting architecture, simple analysis"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "karagiannis-2026-lean-grover-depth",
+      "citation": {
+        "authors": [
+          "Konstantinos Karagiannis"
+        ],
+        "title": "Machine-Checked Depth-Constrained Costs for Grover Attacks on AES and SHA-2",
+        "year": 2026
+      },
+      "identifiers": {
+        "arxiv": "2611.41529v1"
+      },
+      "source_url": "https://arxiv.org/abs/2611.41529v1",
+      "read_on": "2026-12-10",
+      "kind": "preprint",
+      "related_problems": [
+        "10_post_quantum_cryptography"
+      ],
+      "related_zoo_entries": [
+        "Grover's Search"
+      ],
+      "claims": [
+        {
+          "statement": "Taking Zalka's parallel lower bound as the single cited hypothesis, we prove that parallelism never reduces total work, that a depth cap D forces m >= ceil((S tau/D)^2) parallel instances for a search of S iterations of depth tau, and that gate cost and depth-times-width cost are at least their unconstrained values times S tau/D.",
+          "quoted": true,
+          "location": "Abstract (notation transcribed from LaTeX)",
+          "conditions": [
+            "Assumes Zalka's parallel lower bound for Grover search",
+            "Proved in Lean 4 on DeepMind's formal quantum computation library, extended with ASAP depth and T-depth semantics",
+            "The author states the proofs contain no sorry and depend only on standard axioms"
+          ],
+          "evidence": "formally-proved",
+          "does_not_establish": [
+            "Execution on quantum hardware",
+            "That code elsewhere implements these statements",
+            "A full Grover oracle cost for AES: the verified S-box covers the forward S-box layer only"
+          ]
+        },
+        {
+          "statement": "Applied to recent AI-discovered parallel-search protocols, this accounting shows no gain for single-target key search, where they match the prior baseline, and at most 0.57 bits under a depth cap for their best multi-target find-any constant, 1.22x.",
+          "quoted": true,
+          "location": "Abstract",
+          "conditions": [
+            "Under a depth cap such as NIST's MAXDEPTH",
+            "Follows from the proved bounds applied to the published protocols"
+          ],
+          "evidence": "analytical-estimate",
+          "does_not_establish": [
+            "Execution on quantum hardware",
+            "A security level for AES or SHA-256 beyond the bounds stated"
+          ],
+          "numbers": [
+            {
+              "quantity": "Gain under a depth cap, best multi-target find-any constant",
+              "relation": "<=",
+              "value": 0.57,
+              "unit": "bits",
+              "qualifiers": [
+                "Multi-target find-any search",
+                "Constant 1.22x",
+                "No gain for single-target key search"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "yu-2026-cultivation-high-rate-codes",
+      "citation": {
+        "authors": [
+          "Cheng-Cheng Yu",
+          "Zi-Han Chen",
+          "Ming-Cheng Chen",
+          "Chen Zhao"
+        ],
+        "title": "Efficient and Addressable Magic State Cultivation on High-Rate Codes",
+        "year": 2026
+      },
+      "identifiers": {
+        "arxiv": "2612.05984v1"
+      },
+      "source_url": "https://arxiv.org/abs/2612.05984v1",
+      "read_on": "2026-12-10",
+      "kind": "preprint",
+      "related_problems": [],
+      "related_zoo_entries": [
+        "Quantum Error Correction (Surface Code)"
+      ],
+      "claims": [
+        {
+          "statement": "Under circuit-level depolarizing noise at p = 0.1%, a single switch with soft-output postselection on the [[42,6,6]] code achieves a per-T-state error rate of 4.3x10^-7, supporting megaquop-scale computation. A two-switch route through the [[70,10,6]] code into the [[130,10,10]] code reaches 5.9x10^-10, supporting gigaquop-scale computation.",
+          "quoted": true,
+          "location": "Abstract (notation transcribed from LaTeX)",
+          "conditions": [
+            "Circuit-level depolarizing noise at p = 0.1%",
+            "T states cultivated on Steane codes and switched into bicycle chain codes, high-rate self-dual QLDPC codes",
+            "Soft-output postselection; the abstract does not give the acceptance rate"
+          ],
+          "evidence": "numerical-simulation",
+          "does_not_establish": [
+            "Execution on quantum hardware",
+            "The acceptance rate of the postselection, which the error rate depends on",
+            "A change to this repository's estimates, which use surface-code factories"
+          ],
+          "numbers": [
+            {
+              "quantity": "Per-T-state error rate, single switch into [[42,6,6]]",
+              "relation": "~",
+              "value": 4.3e-07,
+              "unit": "logical error per T state",
+              "qualifiers": [
+                "Circuit-level depolarizing noise, p = 0.1%",
+                "Soft-output postselection",
+                "Simulation"
+              ]
+            },
+            {
+              "quantity": "Per-T-state error rate, two switches into [[130,10,10]]",
+              "relation": "~",
+              "value": 5.9e-10,
+              "unit": "logical error per T state",
+              "qualifiers": [
+                "Circuit-level depolarizing noise, p = 0.1%",
+                "Route through [[70,10,6]]",
+                "Simulation"
+              ]
+            }
+          ]
+        }
+      ]
     }
   ]
 }

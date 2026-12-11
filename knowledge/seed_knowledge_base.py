@@ -9,7 +9,14 @@ Creates AI Search index with vector schema for hybrid search.
 Generates embeddings via Azure OpenAI text-embedding-3-large.
 
 Usage:
-    python knowledge/seed_knowledge_base.py
+    python knowledge/seed_knowledge_base.py --live
+        writes the production indexes: quantum-algorithms, which the evaluator reads, and
+        the definition of quantum-papers, which the ingesters fill
+    python knowledge/seed_knowledge_base.py --index <name>
+        writes only an algorithm index of that name, for example a staging copy
+
+The production indexes are refused without --live, so a staging run cannot reach them by
+a typo or a missing argument.
 
 Authentication is DefaultAzureCredential. With the Azure CLI, which issues tokens for its
 current account, first select the subscription that holds the search service:
@@ -17,6 +24,7 @@ current account, first select the subscription that holds the search service:
 Then confirm with `python tooling/check_algorithm_index_drift.py`.
 """
 
+import argparse
 import json
 import os
 import sys
@@ -43,7 +51,13 @@ from azure.search.documents.indexes.models import (
 from azure.search.documents import SearchClient
 from openai import AzureOpenAI
 
-from knowledge.search.index_content import VERBATIM_FIELDS, document_content, document_id  # noqa: E402
+from knowledge.search.index_content import (  # noqa: E402
+    SUMMARY_FIELD,
+    VERBATIM_FIELDS,
+    document_content,
+    document_id,
+    document_summary,
+)
 
 # Config - endpoints follow the environment so this runs against your own resources.
 COSMOS_ENDPOINT = os.environ.get("COSMOS_ENDPOINT", "https://qgccosmoseval.documents.azure.com:443/")
@@ -57,6 +71,18 @@ SEED_COSMOS = os.environ.get("QGC_SEED_COSMOS", "0") == "1"
 EMBEDDING_DEPLOYMENT = "text-embedding-3-large"
 EMBEDDING_DIMENSIONS = 3072
 
+# The production indexes. Writing either needs --live.
+LIVE_INDEX = "quantum-algorithms"
+PAPERS_INDEX = "quantum-papers"
+
+
+def refuse_unless_live(index_name: str, live: bool) -> None:
+    """Stop before any write to a production index, unless --live was given."""
+    if index_name in (LIVE_INDEX, PAPERS_INDEX) and not live:
+        raise SystemExit(
+            f"Refusing to write {index_name!r}: it is a production index. "
+            "Pass --live to mean it, or --index <name> for a copy."
+        )
 
 
 def get_credential():
@@ -194,10 +220,13 @@ def seed_reference_problems(cosmos_client, openai_client):
     print(f"Reference problems: {len(active)} active + {len(archived)} archived")
 
 
-def create_search_index(search_credential):
-    """Create AI Search index with vector fields for hybrid search."""
-    index_client = SearchIndexClient(endpoint=SEARCH_ENDPOINT, credential=search_credential)
+def algorithm_index(index_name):
+    """The algorithm index definition, with vector fields for hybrid search.
 
+    Every field before summary is as it was before #332, so on an existing index an update
+    only adds summary, which Azure AI Search allows without a rebuild. The vector stays
+    hidden, as the deployed one is: nothing reads it back.
+    """
     fields = [
         SimpleField(name="id", type=SearchFieldDataType.String, key=True, filterable=True),
         SearchableField(name="name", type=SearchFieldDataType.String, filterable=True, sortable=True),
@@ -211,9 +240,11 @@ def create_search_index(search_credential):
             name="embedding",
             type=SearchFieldDataType.Collection(SearchFieldDataType.Single),
             searchable=True,
+            hidden=True,
             vector_search_dimensions=EMBEDDING_DIMENSIONS,
             vector_search_profile_name="default-vector-profile",
         ),
+        SearchableField(name=SUMMARY_FIELD, type=SearchFieldDataType.String),
     ]
 
     vector_search = VectorSearch(
@@ -221,15 +252,23 @@ def create_search_index(search_credential):
         profiles=[VectorSearchProfile(name="default-vector-profile", algorithm_configuration_name="default-hnsw")],
     )
 
-    index = SearchIndex(name="quantum-algorithms", fields=fields, vector_search=vector_search)
+    return SearchIndex(name=index_name, fields=fields, vector_search=vector_search)
+
+
+def create_search_index(search_credential, index_name, *, live=False):
+    """Create the algorithm index, or add the fields an existing one lacks."""
+    refuse_unless_live(index_name, live)
+    index_client = SearchIndexClient(endpoint=SEARCH_ENDPOINT, credential=search_credential)
+    index = algorithm_index(index_name)
 
     result = index_client.create_or_update_index(index)
-    print(f"\nAI Search index created: {result.name} ({len(fields)} fields, vector-enabled)")
+    print(f"\nAI Search index created: {result.name} ({len(index.fields)} fields, vector-enabled)")
     return result.name
 
 
-def create_papers_search_index(search_credential):
+def create_papers_search_index(search_credential, *, live=False):
     """Create AI Search index for arxiv papers with vector fields."""
+    refuse_unless_live(PAPERS_INDEX, live)
     index_client = SearchIndexClient(endpoint=SEARCH_ENDPOINT, credential=search_credential)
 
     fields = [
@@ -240,10 +279,13 @@ def create_papers_search_index(search_credential):
         SearchableField(name="category", type=SearchFieldDataType.String, filterable=True, facetable=True),
         SimpleField(name="published", type=SearchFieldDataType.String, filterable=True, sortable=True),
         SearchableField(name="authors", type=SearchFieldDataType.String),
+        # Hidden, as in the deployed index: leaving it unset would make an update switch the
+        # deployed vectors to retrievable.
         SearchField(
             name="embedding",
             type=SearchFieldDataType.Collection(SearchFieldDataType.Single),
             searchable=True,
+            hidden=True,
             vector_search_dimensions=EMBEDDING_DIMENSIONS,
             vector_search_profile_name="default-vector-profile",
         ),
@@ -254,21 +296,24 @@ def create_papers_search_index(search_credential):
         profiles=[VectorSearchProfile(name="default-vector-profile", algorithm_configuration_name="default-hnsw")],
     )
 
-    index = SearchIndex(name="quantum-papers", fields=fields, vector_search=vector_search)
+    index = SearchIndex(name=PAPERS_INDEX, fields=fields, vector_search=vector_search)
 
     result = index_client.create_or_update_index(index)
     print(f"AI Search papers index created: {result.name} ({len(fields)} fields, vector-enabled)")
     return result.name
 
 
-def index_algorithms_in_search(search_credential, openai_client):
+def index_algorithms_in_search(search_credential, openai_client, index_name, *, live=False):
     """Push algorithm data into AI Search for hybrid queries.
 
     An embedding failure stops the run before anything is uploaded. A zero vector used to
     be written in its place, which leaves the document in the index but unreachable by
     vector search, and reports success.
+
+    The embedding is of the whole content, as before #332; keyword search reads the summary.
     """
-    search_client = SearchClient(endpoint=SEARCH_ENDPOINT, index_name="quantum-algorithms", credential=search_credential)
+    refuse_unless_live(index_name, live)
+    search_client = SearchClient(endpoint=SEARCH_ENDPOINT, index_name=index_name, credential=search_credential)
 
     algo_path = ROOT / "knowledge" / "data" / "algorithm_zoo_index.json"
     data = json.loads(algo_path.read_text(encoding="utf-8"))
@@ -286,32 +331,50 @@ def index_algorithms_in_search(search_credential, openai_client):
             **{field: algo[field] for field in VERBATIM_FIELDS},
             "content": content,
             "embedding": embedding,
+            SUMMARY_FIELD: document_summary(algo),
         })
 
     result = search_client.upload_documents(documents=docs)
     succeeded = sum(1 for r in result if r.succeeded)
-    print(f"AI Search: indexed {succeeded}/{len(docs)} algorithms")
+    print(f"AI Search: indexed {succeeded}/{len(docs)} algorithms into {index_name}")
     if succeeded != len(docs):
         raise SystemExit(f"AI Search rejected {len(docs) - succeeded} of {len(docs)} documents")
 
 
-def main():
+def parse_args(argv=None):
+    parser = argparse.ArgumentParser(description="Seed the evaluator's knowledge base.")
+    target = parser.add_mutually_exclusive_group(required=True)
+    target.add_argument("--live", action="store_true",
+                        help=f"write the production indexes, {LIVE_INDEX} and {PAPERS_INDEX}")
+    target.add_argument("--index", metavar="NAME",
+                        help="write only an algorithm index of this name, and nothing else")
+    return parser.parse_args(argv)
+
+
+def main(argv=None):
+    args = parse_args(argv)
+    live = args.live
+    index_name = LIVE_INDEX if live else args.index
+    refuse_unless_live(index_name, live)
+
     print("=== Quantum Advantage Evaluator  Knowledge Base Seeder ===\n")
+    print(f"Target: {index_name}" + (f" and {PAPERS_INDEX}" if live else " only"))
 
     credential = get_credential()
     search_credential = get_search_credential()
 
     # 1. Create AI Search indexes
     print("Step 1: Creating AI Search indexes...")
-    create_search_index(search_credential)
-    create_papers_search_index(search_credential)
+    create_search_index(search_credential, index_name, live=live)
+    if live:
+        create_papers_search_index(search_credential, live=live)
 
     # 2. Initialize clients
     print("\nStep 2: Connecting to Azure services...")
     openai_client = get_openai_client(credential)
     print("  OpenAI: connected")
 
-    if SEED_COSMOS:
+    if SEED_COSMOS and live:
         cosmos_client = get_cosmos_client()
         print("  Cosmos DB: connected")
 
@@ -321,11 +384,11 @@ def main():
         print("\nStep 4: Seeding reference problems...")
         seed_reference_problems(cosmos_client, openai_client)
     else:
-        print("  Cosmos DB: skipped (set QGC_SEED_COSMOS=1 to seed it)")
+        print("  Cosmos DB: skipped (seeded only with --live and QGC_SEED_COSMOS=1)")
 
     # 5. Index in AI Search
     print("\nStep 5: Indexing in AI Search...")
-    index_algorithms_in_search(search_credential, openai_client)
+    index_algorithms_in_search(search_credential, openai_client, index_name, live=live)
 
     print("\n=== Knowledge base seeded successfully ===")
 

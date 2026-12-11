@@ -26,6 +26,7 @@ def entry(**overrides):
         "io_bottleneck": False,
         "naturally_quantum": True,
         "notes": "n/a",
+        "classical_best": "n/a",
     }
     base.update(overrides)
     return base
@@ -126,6 +127,21 @@ class TestBookkeeping:
         broken = entry()
         del broken["category"]
         assert only(validate([broken]), "missing required field 'category'")
+
+    def test_a_missing_classical_best_is_caught(self):
+        """The seeder builds each document's content from it, so a gap would stop a reseed."""
+        broken = entry()
+        del broken["classical_best"]
+        assert only(validate([broken]), "missing required field 'classical_best'")
+
+    def test_a_note_that_opens_with_a_long_sentence_is_caught(self):
+        """Keyword search keeps a first sentence whole, so a long one is a long note again."""
+        long_opening = "Estimates " + "and conditions " * 20 + "follow. Then more."
+        assert only(validate([entry(notes=long_opening)]), "keyword search reads it whole")
+
+    def test_a_headline_then_conditions_is_accepted(self):
+        notes = "Breaks RSA. " + "Conditions follow at length. " * 20
+        assert validate([entry(notes=notes)]) == []
 
 
 class TestScaffolding:

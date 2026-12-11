@@ -33,7 +33,8 @@ def _reload(monkeypatch, **env):
 def _restore_module_defaults():
     """Leave the module as it was found, or later tests inherit a fake endpoint."""
     yield
-    for key in ("SEARCH_ENDPOINT", "AZURE_OPENAI_ENDPOINT", "QGC_EMBEDDING_DEPLOYMENT"):
+    for key in ("SEARCH_ENDPOINT", "AZURE_OPENAI_ENDPOINT", "QGC_EMBEDDING_DEPLOYMENT",
+                "QGC_ALGORITHM_INDEX"):
         __import__("os").environ.pop(key, None)
     importlib.reload(importlib.import_module(MODULE))
 
@@ -54,17 +55,25 @@ class TestEndpointsAreOverridable:
 
         assert kb.EMBEDDING_DEPLOYMENT == "my-embeddings"
 
+    def test_algorithm_index_follows_the_environment(self, monkeypatch):
+        """So a retrieval check can query a staging copy without touching production."""
+        kb = _reload(monkeypatch, QGC_ALGORITHM_INDEX="quantum-algorithms-staging")
+
+        assert kb.ALGORITHM_INDEX == "quantum-algorithms-staging"
+
     def test_defaults_are_unchanged_when_nothing_is_set(self, monkeypatch):
         kb = _reload(
             monkeypatch,
             SEARCH_ENDPOINT=None,
             AZURE_OPENAI_ENDPOINT=None,
             QGC_EMBEDDING_DEPLOYMENT=None,
+            QGC_ALGORITHM_INDEX=None,
         )
 
         assert kb.SEARCH_ENDPOINT == "https://qgcsearcheval.search.windows.net"
         assert kb.OPENAI_ENDPOINT == "https://qgc-openai.openai.azure.com/"
         assert kb.EMBEDDING_DEPLOYMENT == "text-embedding-3-large"
+        assert kb.ALGORITHM_INDEX == "quantum-algorithms"
 
     def test_no_endpoint_literal_is_left_hardcoded(self, monkeypatch):
         """Both search clients read the module constant, so an override must reach both.

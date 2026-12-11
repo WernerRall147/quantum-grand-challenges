@@ -32,6 +32,8 @@ logger = logging.getLogger(__name__)
 SEARCH_ENDPOINT = os.environ.get("SEARCH_ENDPOINT", "https://qgcsearcheval.search.windows.net")
 OPENAI_ENDPOINT = os.environ.get("AZURE_OPENAI_ENDPOINT", "https://qgc-openai.openai.azure.com/")
 EMBEDDING_DEPLOYMENT = os.environ.get("QGC_EMBEDDING_DEPLOYMENT", "text-embedding-3-large")
+# Overridable so a check can query a staging copy; nothing in production sets it.
+ALGORITHM_INDEX = os.environ.get("QGC_ALGORITHM_INDEX", "quantum-algorithms")
 
 ROOT = Path(__file__).resolve().parents[2]
 ALGORITHM_ZOO_PATH = ROOT / "knowledge" / "data" / "algorithm_zoo_index.json"
@@ -147,7 +149,7 @@ class QuantumKnowledgeBase:
             search_cred = AzureKeyCredential(search_key) if search_key else self.credential
             self.search_client = SearchClient(
                 endpoint=SEARCH_ENDPOINT,
-                index_name="quantum-algorithms",
+                index_name=ALGORITHM_INDEX,
                 credential=search_cred,
             )
         except Exception as exc:

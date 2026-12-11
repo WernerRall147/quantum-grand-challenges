@@ -102,11 +102,11 @@ def test_local_target_runs_a_kernel_that_branches_on_measurements():
 MY_WORKSPACE = "/subscriptions/0000/resourceGroups/mine/providers/Microsoft.Quantum/Workspaces/mine"
 
 
-def fake_azure(monkeypatch, offered):
+def fake_azure(monkeypatch, offered, submit_error=None):
     """Stand in for azure.identity and qdk.azure, so no login or network is needed.
 
-    `offered` lists the target names the fake workspace has. Returns what the tool
-    passed in.
+    `offered` lists the target names the fake workspace has, and `submit_error` is
+    raised by a submission when given. Returns what the tool passed in.
     """
     import submit_one_kernel as tool
 
@@ -124,6 +124,8 @@ def fake_azure(monkeypatch, offered):
             self.name = name
 
         def submit(self, qir, name, shots):
+            if submit_error:
+                raise submit_error
             seen["submitted"] = (qir, shots)
             return Job()
 
@@ -173,3 +175,38 @@ def test_missing_target_names_what_the_workspace_offers(monkeypatch):
     assert "rigetti.sim.qvm is not in this workspace" in str(excinfo.value)
     assert "quantinuum.sim.h2-1e" in str(excinfo.value)
     assert "submitted" not in seen
+
+
+def service_error(status_code, message):
+    from azure.core.exceptions import HttpResponseError
+
+    error = HttpResponseError(message=message)
+    error.status_code = status_code
+    return error
+
+
+def test_a_refused_submission_names_the_role_that_grants_it(monkeypatch):
+    """From 11 January 2027 Azure Quantum takes jobs only from holders of a data role, which
+    the Owner role does not include. The SDK's bare 403 does not say so."""
+    refused = service_error(403, "Operation returned an invalid status 'Forbidden'")
+    tool, _ = fake_azure(monkeypatch, offered=["rigetti.sim.qvm"], submit_error=refused)
+
+    with pytest.raises(SystemExit) as excinfo:
+        tool.main()
+    message = str(excinfo.value)
+    assert "Operation returned an invalid status 'Forbidden'" in message, "the service's own words stay"
+    assert 'az role assignment create --role "Quantum Workspace Data Contributor"' in message
+    assert f'--scope "{MY_WORKSPACE}"' in message, "the command must name the workspace that refused"
+    assert "learn.microsoft.com/azure/quantum/how-to-create-workspace" in message
+
+
+def test_other_service_errors_are_not_blamed_on_the_role(monkeypatch):
+    """Only a 403 is about permission; anything else must surface as the SDK raised it."""
+    from azure.core.exceptions import HttpResponseError
+
+    broken = service_error(500, "Internal Server Error")
+    tool, _ = fake_azure(monkeypatch, offered=["rigetti.sim.qvm"], submit_error=broken)
+
+    with pytest.raises(HttpResponseError) as excinfo:
+        tool.main()
+    assert excinfo.value is broken

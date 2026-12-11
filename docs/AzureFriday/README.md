@@ -143,7 +143,9 @@ rehearsal - the full list is in [script.md](script.md) under *Pre-flight, day of
 python -c "from qdk import qsharp; qsharp.init(project_root='problems/archived/15_database_search/qsharp'); qsharp.run('Main.RunGroverDemonstration()', shots=1)"
 type problems\archived\15_database_search\circuits\estimate.json
 
-# beat 4 - real Azure Quantum. Needs a valid login, so check it, not just the app.
+# beat 4 - real Azure Quantum. Needs a valid login, so check it, not just the app. From
+# 11 January 2027 Azure Quantum shows job results only to holders of Quantum Workspace Data
+# Reader or Data Contributor on the workspace; Owner includes neither.
 az quantum job list -g Quantum-Grand-Challenges -w Quantum-Grand-Challenges -l eastus -o table `
   --query "[?contains(name,'database_search')].{Job:name, Status:status, Target:target}"
 ```

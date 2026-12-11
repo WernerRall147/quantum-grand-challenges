@@ -23,6 +23,11 @@ portal; `az login` supplies the credential and the SDK looks up the region.
 
     python tooling/submit_one_kernel.py 15_database_search rigetti.sim.qvm --expect "0, 1, 1, 1" --resource-id <id>
 
+PERMISSION. From 11 January 2027 Azure Quantum takes jobs only from holders of the
+Quantum Workspace Data Contributor role on the workspace, and shows results only to
+them or to Quantum Workspace Data Reader. Owner and Contributor include neither. A 403
+prints the command that assigns the role.
+
 WHICH WORKSPACE. Defaults to `qgc-af-demo` in `qgc-af-demo-rg`, because the
 original `Quantum-Grand-Challenges` workspace cannot accept jobs. It stages
 payloads in a service-managed storage account inside a Microsoft-managed resource
@@ -32,12 +37,15 @@ account and tagging its resource group, even as subscription Owner, so neither o
 the policy's own escape hatches can reach it. Jobs there last succeeded 2026-06-10.
 Use --resource-group/--workspace to point elsewhere.
 
-HOW THE WORKING WORKSPACE WAS BUILT. The policy skips any resource whose resource
+HOW THE SECOND WORKSPACE WAS BUILT. The policy skips any resource whose resource
 group carries `SecurityControl=Ignore`, and it evaluates that at creation time. So
 the managed resource group was created *first*, already tagged, before the service
 could put anything in it. That workspace ended up with no managed storage account
-at all and uses its linked one, which was never locked. See
-docs/AzureFriday/deck-notes.md, "Can you submit a job right now?".
+at all and uses its linked one. That held until another identity removed the tag
+from `qgc-af-demo-rg` on 2026-10-24 and wrote to the linked account on 2026-10-25
+(activity log). On 2026-12-11 the account refused public network and shared-key
+access, and a submission failed with `StorageAccountInaccessible`.
+See docs/AzureFriday/deck-notes.md, "Can you submit a job right now?".
 
 QUOTA. h2-1e is metered in eHQC and the allowance is shared across the
 subscription. 200 shots of this kernel wanted 75.36 and was rejected; 100 shots
@@ -64,6 +72,12 @@ TENANT_ID = "dc692f3e-104b-4247-b52c-23692694684a"
 # Defaults to the workspace that can actually accept jobs - see module docstring.
 DEFAULT_RESOURCE_GROUP = "qgc-af-demo-rg"
 DEFAULT_WORKSPACE = "qgc-af-demo"
+
+DATA_ROLE = "Quantum Workspace Data Contributor"
+DATA_ROLE_DOCS = (
+    "https://learn.microsoft.com/azure/quantum/how-to-create-workspace"
+    "#assign-data-access-roles-for-users-in-the-workspace"
+)
 
 
 def resource_id(resource_group: str, workspace: str) -> str:
@@ -119,6 +133,7 @@ def run_locally(entry: str, shots: int) -> Counter:
 
 def run_on_azure(qir, args) -> Counter | None:
     """Submit to Azure Quantum; returns None when asked not to wait."""
+    from azure.core.exceptions import HttpResponseError
     from azure.identity import AzureCliCredential
     from qdk.azure import Workspace
 
@@ -131,6 +146,24 @@ def run_on_azure(qir, args) -> Counter | None:
         rid = resource_id(args.resource_group, args.workspace)
         location = args.location or "eastus"
     workspace = Workspace(resource_id=rid, location=location, credential=credential)
+    try:
+        return submit_and_wait(workspace, qir, args)
+    except HttpResponseError as exc:
+        if exc.status_code != 403:
+            raise
+        raise SystemExit(
+            f"FAIL: Azure Quantum refused the request (403): {exc.message}\n"
+            f"From 11 January 2027 it needs the {DATA_ROLE} role on the\n"
+            "workspace to submit a job, and that role or Quantum Workspace Data Reader to read\n"
+            "results; Owner and Contributor include neither. To give it to yourself, if you may\n"
+            "assign roles there:\n"
+            f'  az role assignment create --role "{DATA_ROLE}" '
+            f'--assignee "$(az ad signed-in-user show --query id -o tsv)" --scope "{rid}"\n'
+            f"{DATA_ROLE_DOCS}"
+        ) from exc
+
+
+def submit_and_wait(workspace, qir, args) -> Counter | None:
     target = workspace.get_targets(args.target_id)
     # get_targets returns a list, not a target, when the name matches nothing.
     if not target or isinstance(target, list):

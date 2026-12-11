@@ -373,9 +373,15 @@ export default function Home({ demoRuns, demoEstimate }: HomeProps) {
               </p>
               <CommandBlock commands={[
                 'az login',
+                'az role assignment create --role "Quantum Workspace Data Contributor" --assignee "$(az ad signed-in-user show --query id -o tsv)" --scope "<your workspace resource ID>"',
                 `python tooling/submit_one_kernel.py ${DEMO_PROBLEM} rigetti.sim.qvm --expect "0, 1, 1, 1" --resource-id "<your workspace resource ID>"`,
               ]} />
               <p style={{ margin: '0.75rem 0 0' }}>
+                The second command gives you the{' '}
+                <a href="https://learn.microsoft.com/azure/quantum/how-to-create-workspace#assign-data-access-roles-for-users-in-the-workspace" style={{ color: '#5b21b6' }}>Quantum Workspace Data Contributor</a>{' '}
+                role. From 11 January 2027 Azure Quantum takes jobs only from holders of that role, and the
+                Owner role does not include it. If you cannot assign roles, ask an Owner of the subscription to
+                assign it to you.{' '}
                 <code>rigetti.sim.qvm</code> is a{' '}
                 <a href="https://learn.microsoft.com/azure/quantum/pricing#rigetti" style={{ color: '#5b21b6' }}>free target</a>;
                 the workspace&apos;s storage account is billed as usual. With several subscriptions, run{' '}

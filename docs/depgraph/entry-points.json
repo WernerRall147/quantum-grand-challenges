@@ -56,6 +56,7 @@
     "agents/tests/test_ingest_balance.py",
     "agents/tests/test_kb_endpoints.py",
     "agents/tests/test_paper_classifier.py",
+    "agents/tests/test_retrieval_check.py",
     "agents/tests/test_stdlib_index.py",
     "agents/tests/test_trace_ordering.py",
     "agents/tests/test_verdict_evaluator.py",

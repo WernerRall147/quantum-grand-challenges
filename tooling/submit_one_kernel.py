@@ -37,12 +37,15 @@ account and tagging its resource group, even as subscription Owner, so neither o
 the policy's own escape hatches can reach it. Jobs there last succeeded 2026-06-10.
 Use --resource-group/--workspace to point elsewhere.
 
-HOW THE WORKING WORKSPACE WAS BUILT. The policy skips any resource whose resource
+HOW THE SECOND WORKSPACE WAS BUILT. The policy skips any resource whose resource
 group carries `SecurityControl=Ignore`, and it evaluates that at creation time. So
 the managed resource group was created *first*, already tagged, before the service
 could put anything in it. That workspace ended up with no managed storage account
-at all and uses its linked one, which was never locked. See
-docs/AzureFriday/deck-notes.md, "Can you submit a job right now?".
+at all and uses its linked one. That held until another identity removed the tag
+from `qgc-af-demo-rg` on 2026-10-24 and wrote to the linked account on 2026-10-25
+(activity log). On 2026-12-11 the account refused public network and shared-key
+access, and a submission failed with `StorageAccountInaccessible`.
+See docs/AzureFriday/deck-notes.md, "Can you submit a job right now?".
 
 QUOTA. h2-1e is metered in eHQC and the allowance is shared across the
 subscription. 200 shots of this kernel wanted 75.36 and was rejected; 100 shots

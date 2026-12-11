@@ -422,7 +422,10 @@ as subscription **Owner**, so neither of the policy's own escape hatches can rea
 carries `SecurityControl=Ignore`, and it evaluates that **at creation time**. So the managed
 resource group was created *first*, already tagged, before the service could put anything in
 it. That workspace ended up with **no managed storage account at all** and uses its linked
-one, which was therefore never locked.
+one, which was therefore not locked - until another identity removed the tag from
+`qgc-af-demo-rg` on 2026-10-24 and wrote to the account on 2026-10-25 (activity log). On
+2026-12-11 the account read `publicNetworkAccess=Disabled` and `allowSharedKeyAccess=false`,
+and a submission failed with `StorageAccountInaccessible`.
 
 ```powershell
 az group create -n mrg-qgc-af-demo -l eastus --tags SecurityControl=Ignore

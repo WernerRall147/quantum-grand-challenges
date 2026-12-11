@@ -11,7 +11,7 @@
           "io_bottleneck": false,
           "naturally_quantum": true,
           "content": "Preparing Eigenstates and Thermal States: Quantum Simulation. Speedup: superpolynomial. Quantum Gibbs sampling, adiabatic state preparation, imaginary time evolution. Essential for quantum chemistry. Classical: Exponential in general",
-          "score": 0.03177805617451668
+          "score": 0.03154495730996132
         },
         {
           "name": "Quantum Phase Estimation (QPE)",
@@ -21,20 +21,20 @@
           "io_bottleneck": false,
           "naturally_quantum": true,
           "content": "Quantum Phase Estimation (QPE): Eigenvalue Problems. Speedup: exponential. Exponential speedup for naturally quantum Hamiltonians. Core of quantum chemistry advantage. Classical: Full Configuration Interaction O(exp(n))",
-          "score": 0.02911604568362236
+          "score": 0.028949543833732605
         },
         {
-          "name": "HHL Algorithm",
-          "category": "Linear Algebra",
-          "speedup_class": "exponential_core",
-          "troyer_verdict": "HPC_PREFERRED",
-          "io_bottleneck": true,
+          "name": "Decoded Quantum Interferometry (DQI)",
+          "category": "Optimization",
+          "speedup_class": "superpolynomial",
+          "troyer_verdict": "QUANTUM_ADVANTAGE",
+          "io_bottleneck": false,
           "naturally_quantum": false,
-          "content": "HHL Algorithm: Linear Algebra. Speedup: exponential_core. Exponential core speedup but O(N) state prep and O(N) readout on both ends. Only useful if you need the quantum state, not the classical solution vector. Classical: Conjugate gradient O(N \u00b7 \u03ba)",
+          "content": "Decoded Quantum Interferometry (DQI): Optimization. Speedup: superpolynomial. Jordan et al. (2025, arXiv:2408.08292v5; Nature 646, 831-836). Reduces optimization to decoding via the quantum Fourier transform. For approximating optimal polynomial fits over finite fields (OPI), a superpolynomial speedup over known classical algorithms. Khattar et al. (2025, arXiv:2510.10967v1) estimate about 5.72 million Toffoli gates for OPI instances that need more than 10^23 classical trials. Gu et al. (2026, arXiv:2610.22367v1) report a reversible Reed-Solomon decoder, the bottleneck, at 4.4e5 Toffolis and 1,837 qubits against 5.1e6 and 1,938 for Khattar et al.'s decoder: logical counts in the kickmix circuit model, on Khattar et al.'s instance of 70 syndrome symbols over GF(2^12) with at most 35 symbol errors. Its correctness is checked by sampling: the task allows up to 100 failures in 100,000 tests on inputs from the DQI input distribution, Gu et al. report 7, and the allowance bounds the failure probability under that distribution at 2.434e-3 with 97.5% confidence, not for every input (github.com/andigu/uncompute, tasks/dqi-reed-solomon/README.md). Classical MCMC sampling reached DQI's expected approximation ratios on OPI instances beyond 150 effective qubits, with runtime growing about as 1.1^n, which its authors say does not refute the speedup (Gil-Fuster et al. 2026, arXiv:2607.28120v1). None of these is a hardware run. Classical: No known poly-time classical algorithm",
           "score": 0.01666666753590107
         }
       ],
-      "score": 0.03177805617451668
+      "score": 0.03154495730996132
     },
     "chem-catalyst": {
       "matches": [
@@ -46,7 +46,7 @@
           "io_bottleneck": false,
           "naturally_quantum": true,
           "content": "Preparing Eigenstates and Thermal States: Quantum Simulation. Speedup: superpolynomial. Quantum Gibbs sampling, adiabatic state preparation, imaginary time evolution. Essential for quantum chemistry. Classical: Exponential in general",
-          "score": 0.03279569745063782
+          "score": 0.03205128386616707
         },
         {
           "name": "Quantum Field Theory Simulation",
@@ -56,20 +56,20 @@
           "io_bottleneck": false,
           "naturally_quantum": true,
           "content": "Quantum Field Theory Simulation: High Energy Physics. Speedup: superpolynomial. Jordan-Lee-Preskill framework. Simulates scattering in scalar and fermionic QFTs. Classical: Sign problem for real-time; exponential for fermions",
-          "score": 0.032522473484277725
+          "score": 0.0317540317773819
         },
         {
-          "name": "HHL Algorithm",
-          "category": "Linear Algebra",
-          "speedup_class": "exponential_core",
-          "troyer_verdict": "HPC_PREFERRED",
-          "io_bottleneck": true,
+          "name": "Decoded Quantum Interferometry (DQI)",
+          "category": "Optimization",
+          "speedup_class": "superpolynomial",
+          "troyer_verdict": "QUANTUM_ADVANTAGE",
+          "io_bottleneck": false,
           "naturally_quantum": false,
-          "content": "HHL Algorithm: Linear Algebra. Speedup: exponential_core. Exponential core speedup but O(N) state prep and O(N) readout on both ends. Only useful if you need the quantum state, not the classical solution vector. Classical: Conjugate gradient O(N \u00b7 \u03ba)",
+          "content": "Decoded Quantum Interferometry (DQI): Optimization. Speedup: superpolynomial. Jordan et al. (2025, arXiv:2408.08292v5; Nature 646, 831-836). Reduces optimization to decoding via the quantum Fourier transform. For approximating optimal polynomial fits over finite fields (OPI), a superpolynomial speedup over known classical algorithms. Khattar et al. (2025, arXiv:2510.10967v1) estimate about 5.72 million Toffoli gates for OPI instances that need more than 10^23 classical trials. Gu et al. (2026, arXiv:2610.22367v1) report a reversible Reed-Solomon decoder, the bottleneck, at 4.4e5 Toffolis and 1,837 qubits against 5.1e6 and 1,938 for Khattar et al.'s decoder: logical counts in the kickmix circuit model, on Khattar et al.'s instance of 70 syndrome symbols over GF(2^12) with at most 35 symbol errors. Its correctness is checked by sampling: the task allows up to 100 failures in 100,000 tests on inputs from the DQI input distribution, Gu et al. report 7, and the allowance bounds the failure probability under that distribution at 2.434e-3 with 97.5% confidence, not for every input (github.com/andigu/uncompute, tasks/dqi-reed-solomon/README.md). Classical MCMC sampling reached DQI's expected approximation ratios on OPI instances beyond 150 effective qubits, with runtime growing about as 1.1^n, which its authors say does not refute the speedup (Gil-Fuster et al. 2026, arXiv:2607.28120v1). None of these is a hardware run. Classical: No known poly-time classical algorithm",
           "score": 0.01666666753590107
         }
       ],
-      "score": 0.03279569745063782
+      "score": 0.03205128386616707
     },
     "chem-closed-shell": {
       "matches": [
@@ -81,7 +81,7 @@
           "io_bottleneck": false,
           "naturally_quantum": true,
           "content": "Variational Quantum Eigensolver (VQE): Chemistry / Optimization. Speedup: none_proven. No proven speedup. Barren plateaus at scale. Classical tensor networks often competitive. Use QPE instead for fault-tolerant era. Classical: DMRG / tensor networks / coupled cluster",
-          "score": 0.03226646035909653
+          "score": 0.03154495730996132
         },
         {
           "name": "Quantum Phase Estimation (QPE)",
@@ -91,20 +91,20 @@
           "io_bottleneck": false,
           "naturally_quantum": true,
           "content": "Quantum Phase Estimation (QPE): Eigenvalue Problems. Speedup: exponential. Exponential speedup for naturally quantum Hamiltonians. Core of quantum chemistry advantage. Classical: Full Configuration Interaction O(exp(n))",
-          "score": 0.02982456237077713
+          "score": 0.029487181454896927
         },
         {
-          "name": "Knot and 3-Manifold Invariants",
-          "category": "Topology",
+          "name": "Decoded Quantum Interferometry (DQI)",
+          "category": "Optimization",
           "speedup_class": "superpolynomial",
           "troyer_verdict": "QUANTUM_ADVANTAGE",
           "io_bottleneck": false,
-          "naturally_quantum": true,
-          "content": "Knot and 3-Manifold Invariants: Topology. Speedup: superpolynomial. Jones polynomial at roots of unity is BQP-complete (Freedman-Kitaev-Wang). Deep connection between QC and topology. Classical: #P-hard in general",
+          "naturally_quantum": false,
+          "content": "Decoded Quantum Interferometry (DQI): Optimization. Speedup: superpolynomial. Jordan et al. (2025, arXiv:2408.08292v5; Nature 646, 831-836). Reduces optimization to decoding via the quantum Fourier transform. For approximating optimal polynomial fits over finite fields (OPI), a superpolynomial speedup over known classical algorithms. Khattar et al. (2025, arXiv:2510.10967v1) estimate about 5.72 million Toffoli gates for OPI instances that need more than 10^23 classical trials. Gu et al. (2026, arXiv:2610.22367v1) report a reversible Reed-Solomon decoder, the bottleneck, at 4.4e5 Toffolis and 1,837 qubits against 5.1e6 and 1,938 for Khattar et al.'s decoder: logical counts in the kickmix circuit model, on Khattar et al.'s instance of 70 syndrome symbols over GF(2^12) with at most 35 symbol errors. Its correctness is checked by sampling: the task allows up to 100 failures in 100,000 tests on inputs from the DQI input distribution, Gu et al. report 7, and the allowance bounds the failure probability under that distribution at 2.434e-3 with 97.5% confidence, not for every input (github.com/andigu/uncompute, tasks/dqi-reed-solomon/README.md). Classical MCMC sampling reached DQI's expected approximation ratios on OPI instances beyond 150 effective qubits, with runtime growing about as 1.1^n, which its authors say does not refute the speedup (Gil-Fuster et al. 2026, arXiv:2607.28120v1). None of these is a hardware run. Classical: No known poly-time classical algorithm",
           "score": 0.01666666753590107
         }
       ],
-      "score": 0.03226646035909653
+      "score": 0.03154495730996132
     },
     "crypto-rsa-integer": {
       "matches": [
@@ -115,18 +115,18 @@
           "troyer_verdict": "QUANTUM_ADVANTAGE",
           "io_bottleneck": false,
           "naturally_quantum": false,
-          "content": "Shor's Algorithm: Number Theory. Speedup: superpolynomial. The canonical example. Breaks RSA. Needs ~4000 logical qubits for RSA-2048. Classical: General Number Field Sieve (sub-exponential)",
-          "score": 0.03306011110544205
+          "content": "Shor's Algorithm: Number Theory. Speedup: superpolynomial. The canonical example. Breaks RSA. Logical-qubit counts for RSA-2048 depend on the construction: 3n + 0.002 n lg n, about 6,200, in the abstract circuit model (Gidney and Eker\u00e5 2021, arXiv:1905.09749v3), or about 1,400 with 6.5 billion expected Toffoli gates (Gidney 2025, arXiv:2505.15917v1, Table 5). The second runs in under a week on fewer than a million noisy qubits at a 0.1% uniform gate error rate, on a square grid with nearest-neighbour connections, a 1 microsecond surface code cycle and a 10 microsecond reaction time (Gidney 2025, arXiv:2505.15917v1). Estimates, not hardware runs. Classical: General Number Field Sieve (sub-exponential)",
+          "score": 0.03333333507180214
         },
         {
-          "name": "Lattice Problems (Quantum)",
-          "category": "Cryptography / Optimization",
+          "name": "Discrete Logarithm",
+          "category": "Number Theory / Cryptography",
           "speedup_class": "superpolynomial",
-          "troyer_verdict": "INCONCLUSIVE",
+          "troyer_verdict": "QUANTUM_ADVANTAGE",
           "io_bottleneck": false,
           "naturally_quantum": false,
-          "content": "Lattice Problems (Quantum): Cryptography / Optimization. Speedup: superpolynomial. Chen-Liu-Zhandry 2022. Does NOT break main post-quantum cryptosystems at standard parameters. Classical: No known poly-time for these regimes",
-          "score": 0.0317540317773819
+          "content": "Discrete Logarithm: Number Theory / Cryptography. Speedup: superpolynomial. Breaks Diffie-Hellman and ECDSA. Same core technique as Shor (hidden subgroup over Z). For 256-bit elliptic curve discrete logarithms, Babbush et al. (2026, arXiv:2603.28846v2) report Shor circuits with fewer than 1,200 logical qubits and fewer than 90 million Toffoli gates, or fewer than 1,450 and fewer than 70 million, validated by a zero-knowledge proof with the circuits withheld. On superconducting hardware with a 1e-3 physical error rate and planar connectivity they estimate minutes of runtime on fewer than half a million physical qubits (Babbush et al. 2026, arXiv:2603.28846v2). One point addition on a 256-bit curve, a subroutine with a failure budget rather than an attack, takes 4.0 million Toffolis and 935 qubits (Gu et al. 2026, arXiv:2610.22367v1). With a fleet of machines primed before the target key is known, Khattar et al. (2026, arXiv:2612.13694v1) estimate about 21 seconds to recover one secp256k1 private key using at most 13 quantumly networked or 37 classically networked machines on a fast-clock superconducting architecture. None of these is a hardware run. Classical: Index calculus (sub-exponential)",
+          "score": 0.03226646035909653
         },
         {
           "name": "Quantum Cryptanalysis",
@@ -136,13 +136,23 @@
           "io_bottleneck": false,
           "naturally_quantum": false,
           "content": "Quantum Cryptanalysis: Cryptography. Speedup: superpolynomial. Breaks RSA, DSA, ECDSA, Diffie-Hellman. Subexponential attack on isogeny-based crypto. Polynomial speedups against symmetric ciphers via Grover. Classical: Varies (GNFS, index calculus, etc.)",
-          "score": 0.030886195600032806
+          "score": 0.030621785670518875
         }
       ],
-      "score": 0.03306011110544205
+      "score": 0.03333333507180214
     },
     "crypto-rsa-key": {
       "matches": [
+        {
+          "name": "Discrete Logarithm",
+          "category": "Number Theory / Cryptography",
+          "speedup_class": "superpolynomial",
+          "troyer_verdict": "QUANTUM_ADVANTAGE",
+          "io_bottleneck": false,
+          "naturally_quantum": false,
+          "content": "Discrete Logarithm: Number Theory / Cryptography. Speedup: superpolynomial. Breaks Diffie-Hellman and ECDSA. Same core technique as Shor (hidden subgroup over Z). For 256-bit elliptic curve discrete logarithms, Babbush et al. (2026, arXiv:2603.28846v2) report Shor circuits with fewer than 1,200 logical qubits and fewer than 90 million Toffoli gates, or fewer than 1,450 and fewer than 70 million, validated by a zero-knowledge proof with the circuits withheld. On superconducting hardware with a 1e-3 physical error rate and planar connectivity they estimate minutes of runtime on fewer than half a million physical qubits (Babbush et al. 2026, arXiv:2603.28846v2). One point addition on a 256-bit curve, a subroutine with a failure budget rather than an attack, takes 4.0 million Toffolis and 935 qubits (Gu et al. 2026, arXiv:2610.22367v1). With a fleet of machines primed before the target key is known, Khattar et al. (2026, arXiv:2612.13694v1) estimate about 21 seconds to recover one secp256k1 private key using at most 13 quantumly networked or 37 classically networked machines on a fast-clock superconducting architecture. None of these is a hardware run. Classical: Index calculus (sub-exponential)",
+          "score": 0.03306011110544205
+        },
         {
           "name": "Shor's Algorithm",
           "category": "Number Theory",
@@ -150,18 +160,8 @@
           "troyer_verdict": "QUANTUM_ADVANTAGE",
           "io_bottleneck": false,
           "naturally_quantum": false,
-          "content": "Shor's Algorithm: Number Theory. Speedup: superpolynomial. The canonical example. Breaks RSA. Needs ~4000 logical qubits for RSA-2048. Classical: General Number Field Sieve (sub-exponential)",
+          "content": "Shor's Algorithm: Number Theory. Speedup: superpolynomial. The canonical example. Breaks RSA. Logical-qubit counts for RSA-2048 depend on the construction: 3n + 0.002 n lg n, about 6,200, in the abstract circuit model (Gidney and Eker\u00e5 2021, arXiv:1905.09749v3), or about 1,400 with 6.5 billion expected Toffoli gates (Gidney 2025, arXiv:2505.15917v1, Table 5). The second runs in under a week on fewer than a million noisy qubits at a 0.1% uniform gate error rate, on a square grid with nearest-neighbour connections, a 1 microsecond surface code cycle and a 10 microsecond reaction time (Gidney 2025, arXiv:2505.15917v1). Estimates, not hardware runs. Classical: General Number Field Sieve (sub-exponential)",
           "score": 0.03306011110544205
-        },
-        {
-          "name": "Lattice Problems (Quantum)",
-          "category": "Cryptography / Optimization",
-          "speedup_class": "superpolynomial",
-          "troyer_verdict": "INCONCLUSIVE",
-          "io_bottleneck": false,
-          "naturally_quantum": false,
-          "content": "Lattice Problems (Quantum): Cryptography / Optimization. Speedup: superpolynomial. Chen-Liu-Zhandry 2022. Does NOT break main post-quantum cryptosystems at standard parameters. Classical: No known poly-time for these regimes",
-          "score": 0.0317540317773819
         },
         {
           "name": "Quantum Cryptanalysis",
@@ -171,7 +171,7 @@
           "io_bottleneck": false,
           "naturally_quantum": false,
           "content": "Quantum Cryptanalysis: Cryptography. Speedup: superpolynomial. Breaks RSA, DSA, ECDSA, Diffie-Hellman. Subexponential attack on isogeny-based crypto. Polynomial speedups against symmetric ciphers via Grover. Classical: Varies (GNFS, index calculus, etc.)",
-          "score": 0.030886195600032806
+          "score": 0.030621785670518875
         }
       ],
       "score": 0.03306011110544205
@@ -185,31 +185,31 @@
           "troyer_verdict": "QUANTUM_ADVANTAGE",
           "io_bottleneck": false,
           "naturally_quantum": false,
-          "content": "Shor's Algorithm: Number Theory. Speedup: superpolynomial. The canonical example. Breaks RSA. Needs ~4000 logical qubits for RSA-2048. Classical: General Number Field Sieve (sub-exponential)",
-          "score": 0.03333333507180214
+          "content": "Shor's Algorithm: Number Theory. Speedup: superpolynomial. The canonical example. Breaks RSA. Logical-qubit counts for RSA-2048 depend on the construction: 3n + 0.002 n lg n, about 6,200, in the abstract circuit model (Gidney and Eker\u00e5 2021, arXiv:1905.09749v3), or about 1,400 with 6.5 billion expected Toffoli gates (Gidney 2025, arXiv:2505.15917v1, Table 5). The second runs in under a week on fewer than a million noisy qubits at a 0.1% uniform gate error rate, on a square grid with nearest-neighbour connections, a 1 microsecond surface code cycle and a 10 microsecond reaction time (Gidney 2025, arXiv:2505.15917v1). Estimates, not hardware runs. Classical: General Number Field Sieve (sub-exponential)",
+          "score": 0.03306011110544205
         },
         {
-          "name": "Pell's Equation",
-          "category": "Number Theory",
+          "name": "Discrete Logarithm",
+          "category": "Number Theory / Cryptography",
           "speedup_class": "superpolynomial",
           "troyer_verdict": "QUANTUM_ADVANTAGE",
           "io_bottleneck": false,
           "naturally_quantum": false,
-          "content": "Pell's Equation: Number Theory. Speedup: superpolynomial. Hallgren 2002. Solves x^2 - dy^2 = 1. Breaks Buchman-Williams cryptosystem. Reduces to Abelian hidden subgroup. Classical: No known polynomial-time algorithm",
-          "score": 0.016393441706895828
+          "content": "Discrete Logarithm: Number Theory / Cryptography. Speedup: superpolynomial. Breaks Diffie-Hellman and ECDSA. Same core technique as Shor (hidden subgroup over Z). For 256-bit elliptic curve discrete logarithms, Babbush et al. (2026, arXiv:2603.28846v2) report Shor circuits with fewer than 1,200 logical qubits and fewer than 90 million Toffoli gates, or fewer than 1,450 and fewer than 70 million, validated by a zero-knowledge proof with the circuits withheld. On superconducting hardware with a 1e-3 physical error rate and planar connectivity they estimate minutes of runtime on fewer than half a million physical qubits (Babbush et al. 2026, arXiv:2603.28846v2). One point addition on a 256-bit curve, a subroutine with a failure budget rather than an attack, takes 4.0 million Toffolis and 935 qubits (Gu et al. 2026, arXiv:2610.22367v1). With a fleet of machines primed before the target key is known, Khattar et al. (2026, arXiv:2612.13694v1) estimate about 21 seconds to recover one secp256k1 private key using at most 13 quantumly networked or 37 classically networked machines on a fast-clock superconducting architecture. None of these is a hardware run. Classical: Index calculus (sub-exponential)",
+          "score": 0.032258063554763794
         },
         {
-          "name": "Simon's Algorithm",
-          "category": "Oracle / Period Finding",
+          "name": "Decoded Quantum Interferometry (DQI)",
+          "category": "Optimization",
           "speedup_class": "superpolynomial",
           "troyer_verdict": "QUANTUM_ADVANTAGE",
           "io_bottleneck": false,
           "naturally_quantum": false,
-          "content": "Simon's Algorithm: Oracle / Period Finding. Speedup: superpolynomial. Finds hidden period of 2-to-1 function. Inspired Shor's algorithm. First provable exponential quantum speedup for promise problem. Classical: O(2^(n/2)) queries",
-          "score": 0.016393441706895828
+          "content": "Decoded Quantum Interferometry (DQI): Optimization. Speedup: superpolynomial. Jordan et al. (2025, arXiv:2408.08292v5; Nature 646, 831-836). Reduces optimization to decoding via the quantum Fourier transform. For approximating optimal polynomial fits over finite fields (OPI), a superpolynomial speedup over known classical algorithms. Khattar et al. (2025, arXiv:2510.10967v1) estimate about 5.72 million Toffoli gates for OPI instances that need more than 10^23 classical trials. Gu et al. (2026, arXiv:2610.22367v1) report a reversible Reed-Solomon decoder, the bottleneck, at 4.4e5 Toffolis and 1,837 qubits against 5.1e6 and 1,938 for Khattar et al.'s decoder: logical counts in the kickmix circuit model, on Khattar et al.'s instance of 70 syndrome symbols over GF(2^12) with at most 35 symbol errors. Its correctness is checked by sampling: the task allows up to 100 failures in 100,000 tests on inputs from the DQI input distribution, Gu et al. report 7, and the allowance bounds the failure probability under that distribution at 2.434e-3 with 97.5% confidence, not for every input (github.com/andigu/uncompute, tasks/dqi-reed-solomon/README.md). Classical MCMC sampling reached DQI's expected approximation ratios on OPI instances beyond 150 effective qubits, with runtime growing about as 1.1^n, which its authors say does not refute the speedup (Gil-Fuster et al. 2026, arXiv:2607.28120v1). None of these is a hardware run. Classical: No known poly-time classical algorithm",
+          "score": 0.01666666753590107
         }
       ],
-      "score": 0.03333333507180214
+      "score": 0.03306011110544205
     },
     "opt-portfolio": {
       "matches": [
@@ -221,7 +221,17 @@
           "io_bottleneck": true,
           "naturally_quantum": false,
           "content": "Quantum Monte Carlo Speedup: Monte Carlo / Finance. Speedup: quadratic. Montanaro 2015. Quadratic speedup for MC integration. Applied to finance and fluid dynamics. I/O + QEC overhead limits advantage. Classical: O(1/epsilon^2)",
-          "score": 0.0317540317773819
+          "score": 0.031054403632879257
+        },
+        {
+          "name": "Decoded Quantum Interferometry (DQI)",
+          "category": "Optimization",
+          "speedup_class": "superpolynomial",
+          "troyer_verdict": "QUANTUM_ADVANTAGE",
+          "io_bottleneck": false,
+          "naturally_quantum": false,
+          "content": "Decoded Quantum Interferometry (DQI): Optimization. Speedup: superpolynomial. Jordan et al. (2025, arXiv:2408.08292v5; Nature 646, 831-836). Reduces optimization to decoding via the quantum Fourier transform. For approximating optimal polynomial fits over finite fields (OPI), a superpolynomial speedup over known classical algorithms. Khattar et al. (2025, arXiv:2510.10967v1) estimate about 5.72 million Toffoli gates for OPI instances that need more than 10^23 classical trials. Gu et al. (2026, arXiv:2610.22367v1) report a reversible Reed-Solomon decoder, the bottleneck, at 4.4e5 Toffolis and 1,837 qubits against 5.1e6 and 1,938 for Khattar et al.'s decoder: logical counts in the kickmix circuit model, on Khattar et al.'s instance of 70 syndrome symbols over GF(2^12) with at most 35 symbol errors. Its correctness is checked by sampling: the task allows up to 100 failures in 100,000 tests on inputs from the DQI input distribution, Gu et al. report 7, and the allowance bounds the failure probability under that distribution at 2.434e-3 with 97.5% confidence, not for every input (github.com/andigu/uncompute, tasks/dqi-reed-solomon/README.md). Classical MCMC sampling reached DQI's expected approximation ratios on OPI instances beyond 150 effective qubits, with runtime growing about as 1.1^n, which its authors say does not refute the speedup (Gil-Fuster et al. 2026, arXiv:2607.28120v1). None of these is a hardware run. Classical: No known poly-time classical algorithm",
+          "score": 0.01666666753590107
         },
         {
           "name": "Quantum Amplitude Estimation (QAE)",
@@ -232,19 +242,9 @@
           "naturally_quantum": false,
           "content": "Quantum Amplitude Estimation (QAE): Monte Carlo / Finance. Speedup: quadratic. Quadratic speedup proven. But QEC overhead requires \u03b5 < 10\u207b\u2074 for net advantage. Distribution loading is O(N). Classical: Monte Carlo O(1/\u03b5\u00b2)",
           "score": 0.01666666753590107
-        },
-        {
-          "name": "Simon's Algorithm",
-          "category": "Oracle / Period Finding",
-          "speedup_class": "superpolynomial",
-          "troyer_verdict": "QUANTUM_ADVANTAGE",
-          "io_bottleneck": false,
-          "naturally_quantum": false,
-          "content": "Simon's Algorithm: Oracle / Period Finding. Speedup: superpolynomial. Finds hidden period of 2-to-1 function. Inspired Shor's algorithm. First provable exponential quantum speedup for promise problem. Classical: O(2^(n/2)) queries",
-          "score": 0.01666666753590107
         }
       ],
-      "score": 0.0317540317773819
+      "score": 0.031054403632879257
     },
     "opt-portfolio-alt": {
       "matches": [
@@ -256,17 +256,7 @@
           "io_bottleneck": true,
           "naturally_quantum": false,
           "content": "Quantum Monte Carlo Speedup: Monte Carlo / Finance. Speedup: quadratic. Montanaro 2015. Quadratic speedup for MC integration. Applied to finance and fluid dynamics. I/O + QEC overhead limits advantage. Classical: O(1/epsilon^2)",
-          "score": 0.032786883413791656
-        },
-        {
-          "name": "Nonlinear Differential Equations (Quantum)",
-          "category": "Numerics / PDE",
-          "speedup_class": "superpolynomial",
-          "troyer_verdict": "INCONCLUSIVE",
-          "io_bottleneck": true,
-          "naturally_quantum": false,
-          "content": "Nonlinear Differential Equations (Quantum): Numerics / PDE. Speedup: superpolynomial. Carleman linearization approach. Limited to weakly nonlinear regime. Readout is O(N). Classical: poly(N)",
-          "score": 0.01666666753590107
+          "score": 0.03306011110544205
         },
         {
           "name": "Quantum Amplitude Estimation (QAE)",
@@ -277,9 +267,19 @@
           "naturally_quantum": false,
           "content": "Quantum Amplitude Estimation (QAE): Monte Carlo / Finance. Speedup: quadratic. Quadratic speedup proven. But QEC overhead requires \u03b5 < 10\u207b\u2074 for net advantage. Distribution loading is O(N). Classical: Monte Carlo O(1/\u03b5\u00b2)",
           "score": 0.01666666753590107
+        },
+        {
+          "name": "Decoded Quantum Interferometry (DQI)",
+          "category": "Optimization",
+          "speedup_class": "superpolynomial",
+          "troyer_verdict": "QUANTUM_ADVANTAGE",
+          "io_bottleneck": false,
+          "naturally_quantum": false,
+          "content": "Decoded Quantum Interferometry (DQI): Optimization. Speedup: superpolynomial. Jordan et al. (2025, arXiv:2408.08292v5; Nature 646, 831-836). Reduces optimization to decoding via the quantum Fourier transform. For approximating optimal polynomial fits over finite fields (OPI), a superpolynomial speedup over known classical algorithms. Khattar et al. (2025, arXiv:2510.10967v1) estimate about 5.72 million Toffoli gates for OPI instances that need more than 10^23 classical trials. Gu et al. (2026, arXiv:2610.22367v1) report a reversible Reed-Solomon decoder, the bottleneck, at 4.4e5 Toffolis and 1,837 qubits against 5.1e6 and 1,938 for Khattar et al.'s decoder: logical counts in the kickmix circuit model, on Khattar et al.'s instance of 70 syndrome symbols over GF(2^12) with at most 35 symbol errors. Its correctness is checked by sampling: the task allows up to 100 failures in 100,000 tests on inputs from the DQI input distribution, Gu et al. report 7, and the allowance bounds the failure probability under that distribution at 2.434e-3 with 97.5% confidence, not for every input (github.com/andigu/uncompute, tasks/dqi-reed-solomon/README.md). Classical MCMC sampling reached DQI's expected approximation ratios on OPI instances beyond 150 effective qubits, with runtime growing about as 1.1^n, which its authors say does not refute the speedup (Gil-Fuster et al. 2026, arXiv:2607.28120v1). None of these is a hardware run. Classical: No known poly-time classical algorithm",
+          "score": 0.016393441706895828
         }
       ],
-      "score": 0.032786883413791656
+      "score": 0.03306011110544205
     },
     "ml-image": {
       "matches": [
@@ -326,17 +326,17 @@
           "io_bottleneck": true,
           "naturally_quantum": false,
           "content": "Quantum Support Vector Machine: Machine Learning. Speedup: exponential_core. Rebentrost-Mohseni-Lloyd. Exponential kernel speedup IF data in QRAM. O(N) data loading negates advantage. Partially dequantized. Classical: O(N) classical SVM",
-          "score": 0.03333333507180214
+          "score": 0.03279569745063782
         },
         {
-          "name": "Preparing Eigenstates and Thermal States",
-          "category": "Quantum Simulation",
+          "name": "Decoded Quantum Interferometry (DQI)",
+          "category": "Optimization",
           "speedup_class": "superpolynomial",
           "troyer_verdict": "QUANTUM_ADVANTAGE",
           "io_bottleneck": false,
-          "naturally_quantum": true,
-          "content": "Preparing Eigenstates and Thermal States: Quantum Simulation. Speedup: superpolynomial. Quantum Gibbs sampling, adiabatic state preparation, imaginary time evolution. Essential for quantum chemistry. Classical: Exponential in general",
-          "score": 0.016393441706895828
+          "naturally_quantum": false,
+          "content": "Decoded Quantum Interferometry (DQI): Optimization. Speedup: superpolynomial. Jordan et al. (2025, arXiv:2408.08292v5; Nature 646, 831-836). Reduces optimization to decoding via the quantum Fourier transform. For approximating optimal polynomial fits over finite fields (OPI), a superpolynomial speedup over known classical algorithms. Khattar et al. (2025, arXiv:2510.10967v1) estimate about 5.72 million Toffoli gates for OPI instances that need more than 10^23 classical trials. Gu et al. (2026, arXiv:2610.22367v1) report a reversible Reed-Solomon decoder, the bottleneck, at 4.4e5 Toffolis and 1,837 qubits against 5.1e6 and 1,938 for Khattar et al.'s decoder: logical counts in the kickmix circuit model, on Khattar et al.'s instance of 70 syndrome symbols over GF(2^12) with at most 35 symbol errors. Its correctness is checked by sampling: the task allows up to 100 failures in 100,000 tests on inputs from the DQI input distribution, Gu et al. report 7, and the allowance bounds the failure probability under that distribution at 2.434e-3 with 97.5% confidence, not for every input (github.com/andigu/uncompute, tasks/dqi-reed-solomon/README.md). Classical MCMC sampling reached DQI's expected approximation ratios on OPI instances beyond 150 effective qubits, with runtime growing about as 1.1^n, which its authors say does not refute the speedup (Gil-Fuster et al. 2026, arXiv:2607.28120v1). None of these is a hardware run. Classical: No known poly-time classical algorithm",
+          "score": 0.01666666753590107
         },
         {
           "name": "Quantum Machine Learning (Kernel Methods)",
@@ -349,7 +349,7 @@
           "score": 0.016393441706895828
         }
       ],
-      "score": 0.03333333507180214
+      "score": 0.03279569745063782
     },
     "hpc-cfd": {
       "matches": [
@@ -396,30 +396,30 @@
           "io_bottleneck": true,
           "naturally_quantum": false,
           "content": "Quantum Topological Data Analysis: Machine Learning / Topology. Speedup: superpolynomial. Lloyd-Garnerone-Zanardi. Computes Betti numbers. Data loading bottleneck. Partially dequantizable. Classical: Exponential for persistent homology",
-          "score": 0.03333333507180214
+          "score": 0.03253968432545662
         },
         {
-          "name": "Element Distinctness",
-          "category": "Search / Database",
-          "speedup_class": "polynomial",
-          "troyer_verdict": "HPC_PREFERRED",
-          "io_bottleneck": true,
-          "naturally_quantum": false,
-          "content": "Element Distinctness: Search / Database. Speedup: polynomial. Ambainis quantum walk algorithm. Optimal. Generalizes to k-distinctness. Foundation for many quantum walk-based algorithms. Classical: O(N)",
-          "score": 0.016393441706895828
-        },
-        {
-          "name": "Quantum Field Theory Simulation",
-          "category": "High Energy Physics",
+          "name": "Discrete Logarithm",
+          "category": "Number Theory / Cryptography",
           "speedup_class": "superpolynomial",
           "troyer_verdict": "QUANTUM_ADVANTAGE",
           "io_bottleneck": false,
-          "naturally_quantum": true,
-          "content": "Quantum Field Theory Simulation: High Energy Physics. Speedup: superpolynomial. Jordan-Lee-Preskill framework. Simulates scattering in scalar and fermionic QFTs. Classical: Sign problem for real-time; exponential for fermions",
+          "naturally_quantum": false,
+          "content": "Discrete Logarithm: Number Theory / Cryptography. Speedup: superpolynomial. Breaks Diffie-Hellman and ECDSA. Same core technique as Shor (hidden subgroup over Z). For 256-bit elliptic curve discrete logarithms, Babbush et al. (2026, arXiv:2603.28846v2) report Shor circuits with fewer than 1,200 logical qubits and fewer than 90 million Toffoli gates, or fewer than 1,450 and fewer than 70 million, validated by a zero-knowledge proof with the circuits withheld. On superconducting hardware with a 1e-3 physical error rate and planar connectivity they estimate minutes of runtime on fewer than half a million physical qubits (Babbush et al. 2026, arXiv:2603.28846v2). One point addition on a 256-bit curve, a subroutine with a failure budget rather than an attack, takes 4.0 million Toffolis and 935 qubits (Gu et al. 2026, arXiv:2610.22367v1). With a fleet of machines primed before the target key is known, Khattar et al. (2026, arXiv:2612.13694v1) estimate about 21 seconds to recover one secp256k1 private key using at most 13 quantumly networked or 37 classically networked machines on a fast-clock superconducting architecture. None of these is a hardware run. Classical: Index calculus (sub-exponential)",
+          "score": 0.01666666753590107
+        },
+        {
+          "name": "Decoded Quantum Interferometry (DQI)",
+          "category": "Optimization",
+          "speedup_class": "superpolynomial",
+          "troyer_verdict": "QUANTUM_ADVANTAGE",
+          "io_bottleneck": false,
+          "naturally_quantum": false,
+          "content": "Decoded Quantum Interferometry (DQI): Optimization. Speedup: superpolynomial. Jordan et al. (2025, arXiv:2408.08292v5; Nature 646, 831-836). Reduces optimization to decoding via the quantum Fourier transform. For approximating optimal polynomial fits over finite fields (OPI), a superpolynomial speedup over known classical algorithms. Khattar et al. (2025, arXiv:2510.10967v1) estimate about 5.72 million Toffoli gates for OPI instances that need more than 10^23 classical trials. Gu et al. (2026, arXiv:2610.22367v1) report a reversible Reed-Solomon decoder, the bottleneck, at 4.4e5 Toffolis and 1,837 qubits against 5.1e6 and 1,938 for Khattar et al.'s decoder: logical counts in the kickmix circuit model, on Khattar et al.'s instance of 70 syndrome symbols over GF(2^12) with at most 35 symbol errors. Its correctness is checked by sampling: the task allows up to 100 failures in 100,000 tests on inputs from the DQI input distribution, Gu et al. report 7, and the allowance bounds the failure probability under that distribution at 2.434e-3 with 97.5% confidence, not for every input (github.com/andigu/uncompute, tasks/dqi-reed-solomon/README.md). Classical MCMC sampling reached DQI's expected approximation ratios on OPI instances beyond 150 effective qubits, with runtime growing about as 1.1^n, which its authors say does not refute the speedup (Gil-Fuster et al. 2026, arXiv:2607.28120v1). None of these is a hardware run. Classical: No known poly-time classical algorithm",
           "score": 0.016393441706895828
         }
       ],
-      "score": 0.03333333507180214
+      "score": 0.03253968432545662
     },
     "quantum-hubbard": {
       "matches": [
@@ -431,7 +431,7 @@
           "io_bottleneck": false,
           "naturally_quantum": true,
           "content": "Preparing Eigenstates and Thermal States: Quantum Simulation. Speedup: superpolynomial. Quantum Gibbs sampling, adiabatic state preparation, imaginary time evolution. Essential for quantum chemistry. Classical: Exponential in general",
-          "score": 0.03279569745063782
+          "score": 0.03253968432545662
         },
         {
           "name": "Quantum Phase Estimation (QPE)",
@@ -444,17 +444,17 @@
           "score": 0.03021353855729103
         },
         {
-          "name": "HHL Algorithm",
-          "category": "Linear Algebra",
-          "speedup_class": "exponential_core",
-          "troyer_verdict": "HPC_PREFERRED",
-          "io_bottleneck": true,
+          "name": "Decoded Quantum Interferometry (DQI)",
+          "category": "Optimization",
+          "speedup_class": "superpolynomial",
+          "troyer_verdict": "QUANTUM_ADVANTAGE",
+          "io_bottleneck": false,
           "naturally_quantum": false,
-          "content": "HHL Algorithm: Linear Algebra. Speedup: exponential_core. Exponential core speedup but O(N) state prep and O(N) readout on both ends. Only useful if you need the quantum state, not the classical solution vector. Classical: Conjugate gradient O(N \u00b7 \u03ba)",
+          "content": "Decoded Quantum Interferometry (DQI): Optimization. Speedup: superpolynomial. Jordan et al. (2025, arXiv:2408.08292v5; Nature 646, 831-836). Reduces optimization to decoding via the quantum Fourier transform. For approximating optimal polynomial fits over finite fields (OPI), a superpolynomial speedup over known classical algorithms. Khattar et al. (2025, arXiv:2510.10967v1) estimate about 5.72 million Toffoli gates for OPI instances that need more than 10^23 classical trials. Gu et al. (2026, arXiv:2610.22367v1) report a reversible Reed-Solomon decoder, the bottleneck, at 4.4e5 Toffolis and 1,837 qubits against 5.1e6 and 1,938 for Khattar et al.'s decoder: logical counts in the kickmix circuit model, on Khattar et al.'s instance of 70 syndrome symbols over GF(2^12) with at most 35 symbol errors. Its correctness is checked by sampling: the task allows up to 100 failures in 100,000 tests on inputs from the DQI input distribution, Gu et al. report 7, and the allowance bounds the failure probability under that distribution at 2.434e-3 with 97.5% confidence, not for every input (github.com/andigu/uncompute, tasks/dqi-reed-solomon/README.md). Classical MCMC sampling reached DQI's expected approximation ratios on OPI instances beyond 150 effective qubits, with runtime growing about as 1.1^n, which its authors say does not refute the speedup (Gil-Fuster et al. 2026, arXiv:2607.28120v1). None of these is a hardware run. Classical: No known poly-time classical algorithm",
           "score": 0.01666666753590107
         }
       ],
-      "score": 0.03279569745063782
+      "score": 0.03253968432545662
     },
     "quantum-lattice-gauge": {
       "matches": [
@@ -466,7 +466,7 @@
           "io_bottleneck": false,
           "naturally_quantum": true,
           "content": "Lattice Gauge Theory (Real-Time): Quantum Field Theory. Speedup: exponential. Classical lattice QCD cannot do real-time dynamics (sign problem). Strongest long-term utility case. Classical: Lattice QCD (Euclidean only, sign problem for real-time)",
-          "score": 0.03279569745063782
+          "score": 0.03306011110544205
         },
         {
           "name": "Quantum Field Theory Simulation",
@@ -479,30 +479,20 @@
           "score": 0.03279569745063782
         },
         {
-          "name": "Lattice Gauge Theory (Real-Time)",
-          "category": "Quantum Field Theory",
-          "speedup_class": "exponential",
+          "name": "Preparing Eigenstates and Thermal States",
+          "category": "Quantum Simulation",
+          "speedup_class": "superpolynomial",
           "troyer_verdict": "QUANTUM_ADVANTAGE",
           "io_bottleneck": false,
           "naturally_quantum": true,
-          "content": "Lattice Gauge Theory (Real-Time): Quantum Field Theory. Speedup: exponential. Classical lattice QCD cannot do real-time dynamics (sign problem). Strongest long-term utility case. Classical: Lattice QCD (Euclidean only, sign problem for real-time)",
-          "score": 0.032786883413791656
+          "content": "Preparing Eigenstates and Thermal States: Quantum Simulation. Speedup: superpolynomial. Quantum Gibbs sampling, adiabatic state preparation, imaginary time evolution. Essential for quantum chemistry. Classical: Exponential in general",
+          "score": 0.028949543833732605
         }
       ],
-      "score": 0.03279569745063782
+      "score": 0.03306011110544205
     },
     "search-database": {
       "matches": [
-        {
-          "name": "Grover's Search",
-          "category": "Search / Optimization",
-          "speedup_class": "quadratic",
-          "troyer_verdict": "HPC_PREFERRED",
-          "io_bottleneck": true,
-          "naturally_quantum": false,
-          "content": "Grover's Search: Search / Optimization. Speedup: quadratic. Provably optimal quadratic speedup but QRAM loading O(N) erases it. Oracle cost for real problems (AES, database) dominates. Classical: Linear scan O(N)",
-          "score": 0.03333333507180214
-        },
         {
           "name": "Element Distinctness",
           "category": "Search / Database",
@@ -511,7 +501,17 @@
           "io_bottleneck": true,
           "naturally_quantum": false,
           "content": "Element Distinctness: Search / Database. Speedup: polynomial. Ambainis quantum walk algorithm. Optimal. Generalizes to k-distinctness. Foundation for many quantum walk-based algorithms. Classical: O(N)",
-          "score": 0.032786883413791656
+          "score": 0.03306011110544205
+        },
+        {
+          "name": "Grover's Search",
+          "category": "Search / Optimization",
+          "speedup_class": "quadratic",
+          "troyer_verdict": "HPC_PREFERRED",
+          "io_bottleneck": true,
+          "naturally_quantum": false,
+          "content": "Grover's Search: Search / Optimization. Speedup: quadratic. Provably optimal quadratic speedup but QRAM loading O(N) erases it. Oracle cost for real problems (AES, database) dominates. Classical: Linear scan O(N)",
+          "score": 0.03306011110544205
         },
         {
           "name": "Bernstein-Vazirani",
@@ -521,10 +521,10 @@
           "io_bottleneck": false,
           "naturally_quantum": false,
           "content": "Bernstein-Vazirani: Oracle / Learning. Speedup: superpolynomial. Finds hidden bit string with single query. Recursive version gives exponential separation. Foundational for quantum learning theory. Classical: O(n) queries",
-          "score": 0.02982766181230545
+          "score": 0.029462365433573723
         }
       ],
-      "score": 0.03333333507180214
+      "score": 0.03306011110544205
     },
     "adv-quantum-washed-ml": {
       "matches": [
@@ -556,7 +556,7 @@
           "io_bottleneck": true,
           "naturally_quantum": false,
           "content": "Quantum Topological Data Analysis: Machine Learning / Topology. Speedup: superpolynomial. Lloyd-Garnerone-Zanardi. Computes Betti numbers. Data loading bottleneck. Partially dequantizable. Classical: Exponential for persistent homology",
-          "score": 0.03128054738044739
+          "score": 0.03151364624500275
         }
       ],
       "score": 0.03333333507180214
@@ -574,16 +574,6 @@
           "score": 0.03333333507180214
         },
         {
-          "name": "Decoded Quantum Interferometry (DQI)",
-          "category": "Optimization",
-          "speedup_class": "superpolynomial",
-          "troyer_verdict": "QUANTUM_ADVANTAGE",
-          "io_bottleneck": false,
-          "naturally_quantum": false,
-          "content": "Decoded Quantum Interferometry (DQI): Optimization. Speedup: superpolynomial. Jordan et al. (Nature 2025). Reduces optimization to decoding via QFT. Apparent exponential speedup for polynomial regression over finite fields. Classical: No known poly-time classical algorithm",
-          "score": 0.031054403632879257
-        },
-        {
           "name": "Simulated Annealing (Quantum Speedup)",
           "category": "Optimization / Monte Carlo",
           "speedup_class": "quadratic",
@@ -591,7 +581,17 @@
           "io_bottleneck": false,
           "naturally_quantum": false,
           "content": "Simulated Annealing (Quantum Speedup): Optimization / Monte Carlo. Speedup: quadratic. Somma-Boixo. Quadratic speedup over classical simulated annealing via quantum walk on Markov chains. Classical: O(1/delta)",
-          "score": 0.02955133654177189
+          "score": 0.03028232976794243
+        },
+        {
+          "name": "QAOA (Quantum Approximate Optimization)",
+          "category": "Combinatorial Optimization",
+          "speedup_class": "none_proven",
+          "troyer_verdict": "HPC_PREFERRED",
+          "io_bottleneck": false,
+          "naturally_quantum": false,
+          "content": "QAOA (Quantum Approximate Optimization): Combinatorial Optimization. Speedup: none_proven. No proven speedup over classical algorithms. Constant-depth QAOA expectation values are classically computable on bounded-degree graphs, but sampling its output can be classically hard even at depth one (Farhi and Harrow, arXiv:1602.07674v2). GW achieves 0.878-approx for MaxCut in poly time. Classical: Goemans-Williamson SDP, branch-and-bound",
+          "score": 0.026545699685811996
         }
       ],
       "score": 0.03333333507180214
@@ -606,17 +606,17 @@
           "io_bottleneck": false,
           "naturally_quantum": false,
           "content": "Quantum Cryptanalysis: Cryptography. Speedup: superpolynomial. Breaks RSA, DSA, ECDSA, Diffie-Hellman. Subexponential attack on isogeny-based crypto. Polynomial speedups against symmetric ciphers via Grover. Classical: Varies (GNFS, index calculus, etc.)",
-          "score": 0.03333333507180214
+          "score": 0.03279569745063782
         },
         {
-          "name": "Shor's Algorithm",
-          "category": "Number Theory",
+          "name": "Discrete Logarithm",
+          "category": "Number Theory / Cryptography",
           "speedup_class": "superpolynomial",
           "troyer_verdict": "QUANTUM_ADVANTAGE",
           "io_bottleneck": false,
           "naturally_quantum": false,
-          "content": "Shor's Algorithm: Number Theory. Speedup: superpolynomial. The canonical example. Breaks RSA. Needs ~4000 logical qubits for RSA-2048. Classical: General Number Field Sieve (sub-exponential)",
-          "score": 0.03151364624500275
+          "content": "Discrete Logarithm: Number Theory / Cryptography. Speedup: superpolynomial. Breaks Diffie-Hellman and ECDSA. Same core technique as Shor (hidden subgroup over Z). For 256-bit elliptic curve discrete logarithms, Babbush et al. (2026, arXiv:2603.28846v2) report Shor circuits with fewer than 1,200 logical qubits and fewer than 90 million Toffoli gates, or fewer than 1,450 and fewer than 70 million, validated by a zero-knowledge proof with the circuits withheld. On superconducting hardware with a 1e-3 physical error rate and planar connectivity they estimate minutes of runtime on fewer than half a million physical qubits (Babbush et al. 2026, arXiv:2603.28846v2). One point addition on a 256-bit curve, a subroutine with a failure budget rather than an attack, takes 4.0 million Toffolis and 935 qubits (Gu et al. 2026, arXiv:2610.22367v1). With a fleet of machines primed before the target key is known, Khattar et al. (2026, arXiv:2612.13694v1) estimate about 21 seconds to recover one secp256k1 private key using at most 13 quantumly networked or 37 classically networked machines on a fast-clock superconducting architecture. None of these is a hardware run. Classical: Index calculus (sub-exponential)",
+          "score": 0.032522473484277725
         },
         {
           "name": "Grover's Search",
@@ -626,10 +626,10 @@
           "io_bottleneck": true,
           "naturally_quantum": false,
           "content": "Grover's Search: Search / Optimization. Speedup: quadratic. Provably optimal quadratic speedup but QRAM loading O(N) erases it. Oracle cost for real problems (AES, database) dominates. Classical: Linear scan O(N)",
-          "score": 0.03109932318329811
+          "score": 0.03131881356239319
         }
       ],
-      "score": 0.03333333507180214
+      "score": 0.03279569745063782
     },
     "adv-io-bound-quantum": {
       "matches": [
@@ -651,7 +651,7 @@
           "io_bottleneck": true,
           "naturally_quantum": false,
           "content": "Quantum Support Vector Machine: Machine Learning. Speedup: exponential_core. Rebentrost-Mohseni-Lloyd. Exponential kernel speedup IF data in QRAM. O(N) data loading negates advantage. Partially dequantized. Classical: O(N) classical SVM",
-          "score": 0.03229166567325592
+          "score": 0.03205128386616707
         },
         {
           "name": "Quantum Topological Data Analysis",
@@ -661,23 +661,13 @@
           "io_bottleneck": true,
           "naturally_quantum": false,
           "content": "Quantum Topological Data Analysis: Machine Learning / Topology. Speedup: superpolynomial. Lloyd-Garnerone-Zanardi. Computes Betti numbers. Data loading bottleneck. Partially dequantizable. Classical: Exponential for persistent homology",
-          "score": 0.02688172087073326
+          "score": 0.02676732838153839
         }
       ],
       "score": 0.032786883413791656
     },
     "adv-classical-hamiltonian": {
       "matches": [
-        {
-          "name": "Quantum Amplitude Estimation (QAE)",
-          "category": "Monte Carlo / Finance",
-          "speedup_class": "quadratic",
-          "troyer_verdict": "HPC_PREFERRED",
-          "io_bottleneck": true,
-          "naturally_quantum": false,
-          "content": "Quantum Amplitude Estimation (QAE): Monte Carlo / Finance. Speedup: quadratic. Quadratic speedup proven. But QEC overhead requires \u03b5 < 10\u207b\u2074 for net advantage. Distribution loading is O(N). Classical: Monte Carlo O(1/\u03b5\u00b2)",
-          "score": 0.032522473484277725
-        },
         {
           "name": "Simulated Annealing (Quantum Speedup)",
           "category": "Optimization / Monte Carlo",
@@ -689,6 +679,16 @@
           "score": 0.0320020467042923
         },
         {
+          "name": "Quantum Amplitude Estimation (QAE)",
+          "category": "Monte Carlo / Finance",
+          "speedup_class": "quadratic",
+          "troyer_verdict": "HPC_PREFERRED",
+          "io_bottleneck": true,
+          "naturally_quantum": false,
+          "content": "Quantum Amplitude Estimation (QAE): Monte Carlo / Finance. Speedup: quadratic. Quadratic speedup proven. But QEC overhead requires \u03b5 < 10\u207b\u2074 for net advantage. Distribution loading is O(N). Classical: Monte Carlo O(1/\u03b5\u00b2)",
+          "score": 0.03177805617451668
+        },
+        {
           "name": "Preparing Eigenstates and Thermal States",
           "category": "Quantum Simulation",
           "speedup_class": "superpolynomial",
@@ -696,10 +696,10 @@
           "io_bottleneck": false,
           "naturally_quantum": true,
           "content": "Preparing Eigenstates and Thermal States: Quantum Simulation. Speedup: superpolynomial. Quantum Gibbs sampling, adiabatic state preparation, imaginary time evolution. Essential for quantum chemistry. Classical: Exponential in general",
-          "score": 0.03159204125404358
+          "score": 0.03095238283276558
         }
       ],
-      "score": 0.032522473484277725
+      "score": 0.0320020467042923
     },
     "adv-class1-subtle": {
       "matches": [
@@ -711,7 +711,7 @@
           "io_bottleneck": false,
           "naturally_quantum": false,
           "content": "Coupled Classical Oscillators Simulation: Physics Simulation. Speedup: superpolynomial. Babbush et al. (PRX 2024). Exponential speedup for coupled harmonic oscillators on expander graphs. System is classical. Classical: Exponential for expander-graph connectivity",
-          "score": 0.03306011110544205
+          "score": 0.032786883413791656
         },
         {
           "name": "Variational Quantum Eigensolver (VQE)",
@@ -721,7 +721,7 @@
           "io_bottleneck": false,
           "naturally_quantum": true,
           "content": "Variational Quantum Eigensolver (VQE): Chemistry / Optimization. Speedup: none_proven. No proven speedup. Barren plateaus at scale. Classical tensor networks often competitive. Use QPE instead for fault-tolerant era. Classical: DMRG / tensor networks / coupled cluster",
-          "score": 0.03306011110544205
+          "score": 0.03229166567325592
         },
         {
           "name": "Quantum Phase Estimation (QPE)",
@@ -731,10 +731,10 @@
           "io_bottleneck": false,
           "naturally_quantum": true,
           "content": "Quantum Phase Estimation (QPE): Eigenvalue Problems. Speedup: exponential. Exponential speedup for naturally quantum Hamiltonians. Core of quantum chemistry advantage. Classical: Full Configuration Interaction O(exp(n))",
-          "score": 0.029462365433573723
+          "score": 0.029286926612257957
         }
       ],
-      "score": 0.03306011110544205
+      "score": 0.032786883413791656
     },
     "adv-vague": {
       "matches": [

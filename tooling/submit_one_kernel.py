@@ -44,7 +44,9 @@ could put anything in it. That workspace ended up with no managed storage accoun
 at all and uses its linked one. That held until another identity removed the tag
 from `qgc-af-demo-rg` on 2026-10-24 and wrote to the linked account on 2026-10-25
 (activity log). On 2026-12-11 the account refused public network and shared-key
-access, and a submission failed with `StorageAccountInaccessible`.
+access, and a submission failed with `StorageAccountInaccessible`. It was reopened
+the same day by tagging only the storage account and enabling public network
+access; shared-key access stays off. If that error returns, check the tag first.
 See docs/AzureFriday/deck-notes.md, "Can you submit a job right now?".
 
 QUOTA. h2-1e is metered in eHQC and the allowance is shared across the

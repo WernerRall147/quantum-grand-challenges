@@ -94,6 +94,32 @@ class TestKnownMisses:
     def test_an_unrecorded_miss_fails(self):
         assert cr.outcome({"id": "x", "expect_match": self.FAMILY}, self.WRONG)[0] == "FAIL"
 
+    def test_a_recorded_miss_does_not_excuse_a_search_that_returned_nothing(self):
+        """The record is for a wrong ranking. No matches means the evidence is missing."""
+        case = {"id": "x", "expect_match": self.FAMILY, "known_miss": "no note says fluid"}
+
+        status, reason = cr.outcome(case, [])
+
+        assert status == "FAIL"
+        assert "returned nothing" in reason
+
+    def test_the_offline_check_fails_when_the_recorded_misses_have_no_matches(
+            self, tmp_path, monkeypatch, capsys):
+        """Found in review of #336: with the known misses' recorded matches emptied, the
+        check still exited 0 and reported 16/21."""
+        cache = json.loads(cr.CACHE_PATH.read_text(encoding="utf-8"))
+        known = [c["id"] for c in cr.load_cases() if "known_miss" in c]
+        assert known
+        for case_id in known:
+            cache["cases"][case_id]["matches"] = []
+        emptied = tmp_path / "cases_kb_cache.json"
+        emptied.write_text(json.dumps(cache), encoding="utf-8")
+        monkeypatch.setattr(cr, "CACHE_PATH", emptied)
+        monkeypatch.setattr(sys, "argv", ["check_retrieval.py", "--offline"])
+
+        assert cr.main() == 1
+        assert capsys.readouterr().out.count("retrieval returned nothing") == len(known)
+
     def test_a_recorded_miss_needs_a_reason_and_a_family(self):
         cases = [{"id": "x", "expect_match": self.FAMILY, "known_miss": " "},
                  {"id": "y", "expect_match": None, "match_why": "vague", "known_miss": "r"}]

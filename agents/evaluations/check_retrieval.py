@@ -14,7 +14,7 @@ scores as high: a tie is settled by the search service's ordering, not by releva
 
 A case may also carry known_miss: why retrieval does not find its family yet. It is reported
 rather than failed, and the check fails if the case starts passing, so the record cannot
-outlive the miss.
+outlive the miss. It covers a wrong ranking only: a search that returns nothing still fails.
 
 Modes:
   --offline   Check the matches recorded in cases_kb_cache.json. Needs no Azure.
@@ -101,6 +101,8 @@ def outcome(case: dict, matches: list[dict]) -> tuple[str, str]:
     ok, reason = judge(case.get("expect_match"), matches)
     if case.get("expect_match") is None:
         return "-", reason
+    if not matches:
+        return "FAIL", reason
     if "known_miss" in case:
         if ok:
             return "FIXED", "passes now: remove known_miss from cases.json so a regression shows"

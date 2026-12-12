@@ -425,7 +425,14 @@ it. That workspace ended up with **no managed storage account at all** and uses 
 one, which was therefore not locked - until another identity removed the tag from
 `qgc-af-demo-rg` on 2026-10-24 and wrote to the account on 2026-10-25 (activity log). On
 2026-12-11 the account read `publicNetworkAccess=Disabled` and `allowSharedKeyAccess=false`,
-and a submission failed with `StorageAccountInaccessible`.
+and a submission failed with `StorageAccountInaccessible`. It was reopened the same day with the
+narrowest change that worked: `SecurityControl=Ignore` on the storage account alone, not the
+resource group, and `publicNetworkAccess=Enabled`. Shared-key access stays off, because the
+workspace identity holds Storage Blob Data Contributor. The next submission, job
+`be44b5b8-f5a0-11f1-ab59-f068e3583cd5` on `h2-1sc`, got past storage and then failed at Quantinuum
+with a compile error on `__quantum__qis__ccx__body`, quoted with opaque pointers (`ptr null`). The
+same kernel, unchanged since, passed `h2-1sc` on 2026-09-02 as job
+`190b6863-a709-11f1-bb02-f068e3583cd5`, and it still compiles locally to typed-pointer QIR 1.0.
 
 ```powershell
 az group create -n mrg-qgc-af-demo -l eastus --tags SecurityControl=Ignore

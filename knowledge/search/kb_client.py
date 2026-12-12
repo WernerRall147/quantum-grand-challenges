@@ -24,6 +24,8 @@ from azure.search.documents import SearchClient
 from azure.core.credentials import AzureKeyCredential
 from openai import AzureOpenAI
 
+from knowledge.search.index_content import SUMMARY_FIELD
+
 logger = logging.getLogger(__name__)
 
 # These were literals, so the knowledge base could only ever point at one tenant's
@@ -32,6 +34,16 @@ logger = logging.getLogger(__name__)
 SEARCH_ENDPOINT = os.environ.get("SEARCH_ENDPOINT", "https://qgcsearcheval.search.windows.net")
 OPENAI_ENDPOINT = os.environ.get("AZURE_OPENAI_ENDPOINT", "https://qgc-openai.openai.azure.com/")
 EMBEDDING_DEPLOYMENT = os.environ.get("QGC_EMBEDDING_DEPLOYMENT", "text-embedding-3-large")
+# Overridable so a check can query a staging copy; nothing in production sets it.
+ALGORITHM_INDEX = os.environ.get("QGC_ALGORITHM_INDEX", "quantum-algorithms")
+
+# The vector half of the algorithm search counts twice. In reciprocal rank fusion first place
+# on keywords counts as much as first place on meaning, which is how Discrete Logarithm, first
+# on keywords and second on meaning, tied Shor's Algorithm, second on keywords and first on
+# meaning, for an RSA key (#332). At weight 2 each of the entries nearest in meaning (2/62 for
+# the third of three) outranks any keyword-only match (1/60 at most), so keywords can reorder
+# the nearest entries but not displace them.
+VECTOR_WEIGHT = 2.0
 
 ROOT = Path(__file__).resolve().parents[2]
 ALGORITHM_ZOO_PATH = ROOT / "knowledge" / "data" / "algorithm_zoo_index.json"
@@ -147,7 +159,7 @@ class QuantumKnowledgeBase:
             search_cred = AzureKeyCredential(search_key) if search_key else self.credential
             self.search_client = SearchClient(
                 endpoint=SEARCH_ENDPOINT,
-                index_name="quantum-algorithms",
+                index_name=ALGORITHM_INDEX,
                 credential=search_cred,
             )
         except Exception as exc:
@@ -176,6 +188,11 @@ class QuantumKnowledgeBase:
     def search_algorithms(self, query: str, top: int = 5) -> List[Dict[str, Any]]:
         """Hybrid search over the algorithm zoo (keyword + vector).
 
+        Keyword search reads only each entry's summary, and vector search the embedding of
+        its content, weighted by VECTOR_WEIGHT; every match comes back with its full
+        content. Keyword search over whole notes let the longest outrank the right entry
+        for unrelated questions (#332).
+
         Falls back to keyword-only search if the vector query fails, then to the
         committed algorithm index if AI Search is unavailable. The keyword fallback
         is measurably worse: for "factor a 2048-bit RSA integer" it ranks Nonlinear
@@ -199,11 +216,13 @@ class QuantumKnowledgeBase:
             results = list(
                 self.search_client.search(
                     search_text=query,
+                    search_fields=[SUMMARY_FIELD],
                     vector_queries=[
                         VectorizedQuery(
                             vector=embedding,
                             k_nearest_neighbors=top,
                             fields="embedding",
+                            weight=VECTOR_WEIGHT,
                         )
                     ],
                     top=top,

@@ -1,14 +1,14 @@
 {
   "repo_relative_root": ".",
   "counts": {
-    "tracked": 1389,
-    "code_files": 352,
-    "python": 276,
+    "tracked": 1391,
+    "code_files": 354,
+    "python": 278,
     "qsharp": 58,
     "ts": 18,
-    "edges": 324,
-    "roots": 333,
-    "reachable": 379
+    "edges": 328,
+    "roots": 335,
+    "reachable": 381
   },
   "nodes": [
     ".github/hooks/scripts/agent_gates.py",
@@ -24,6 +24,7 @@
     "agents/code_generator/exemplars/Shor.qs",
     "agents/code_generator/generate.py",
     "agents/code_generator/stdlib_index.py",
+    "agents/evaluations/check_retrieval.py",
     "agents/evaluations/run_codegen_eval.py",
     "agents/evaluations/run_eval.py",
     "agents/evaluations/run_foundry_eval.py",
@@ -52,6 +53,7 @@
     "agents/tests/test_ingest_balance.py",
     "agents/tests/test_kb_endpoints.py",
     "agents/tests/test_paper_classifier.py",
+    "agents/tests/test_retrieval_check.py",
     "agents/tests/test_stdlib_index.py",
     "agents/tests/test_trace_ordering.py",
     "agents/tests/test_verdict_evaluator.py",
@@ -371,6 +373,10 @@
     ],
     [
       ".github/workflows/ci-cd.yml",
+      "agents/evaluations/check_retrieval.py"
+    ],
+    [
+      ".github/workflows/ci-cd.yml",
       "agents/evaluations/run_eval.py"
     ],
     [
@@ -572,6 +578,10 @@
     [
       "agents/code_generator/generate.py",
       "agents/observability/trace.py"
+    ],
+    [
+      "agents/evaluations/check_retrieval.py",
+      "knowledge/search/kb_client.py"
     ],
     [
       "agents/evaluations/run_codegen_eval.py",
@@ -788,6 +798,10 @@
     [
       "agents/tests/test_zoo_reconciliation.py",
       "tooling/reconcile_algorithm_zoo.py"
+    ],
+    [
+      "knowledge/search/kb_client.py",
+      "knowledge/search/index_content.py"
     ],
     [
       "knowledge/seed_knowledge_base.py",
@@ -1508,6 +1522,10 @@
     [
       "tooling/validate_algorithm_index.py",
       "agents/classifier/platform_router.py"
+    ],
+    [
+      "tooling/validate_algorithm_index.py",
+      "knowledge/search/index_content.py"
     ],
     [
       "viz/build.py",

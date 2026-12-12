@@ -1131,3 +1131,55 @@ class TestAlgorithmIndexDriftDetection:
                 "speedup_class": "superpolynomial", "notes": "N.", "classical_best": "GNFS"}
         assert document_content(shor) == (
             "Shor's Algorithm: Number Theory. Speedup: superpolynomial. N. Classical: GNFS")
+
+    def test_a_document_seeded_before_its_summary_existed_is_stale(self):
+        """A field the index never received used to be skipped, so an index seeded before
+        #332, or a reseed that dropped a field, passed."""
+        docs = [{"id": "a", "name": "Shor's Algorithm", "content": "c"}]
+        expected = {"Shor's Algorithm": {"content": "c", "summary": "Shor's Algorithm: N."}}
+        problems = self._drift(["Shor's Algorithm"], 1, docs, 1, expected)
+        assert problems == ["Shor's Algorithm is stale in the index; these fields differ "
+                            "from the file: summary"]
+
+
+class TestSearchSummary:
+    """Keyword search reads a summary of each entry rather than its whole note (#332)."""
+
+    @staticmethod
+    def _zoo():
+        data = json.loads((ROOT / "knowledge" / "data" / "algorithm_zoo_index.json")
+                          .read_text(encoding="utf-8"))
+        return {a["name"]: a for a in data["algorithms"]}
+
+    def test_the_long_notes_keep_their_headline_and_drop_their_estimates(self):
+        """Discrete Logarithm's estimates are what matched "2048-bit RSA key" (#332)."""
+        from knowledge.search.index_content import document_summary
+        zoo = self._zoo()
+
+        log = document_summary(zoo["Discrete Logarithm"])
+        dqi = document_summary(zoo["Decoded Quantum Interferometry (DQI)"])
+
+        assert log == ("Discrete Logarithm: Number Theory / Cryptography. Breaks Diffie-Hellman "
+                       "and ECDSA. Same core technique as Shor (hidden subgroup over Z).")
+        assert "Toffoli" not in dqi and "Reduces optimization to decoding" in dqi
+
+    def test_every_summary_is_the_opening_of_its_own_note(self):
+        """So a summary adds no claim the zoo file does not already make."""
+        from knowledge.search.index_content import SUMMARY_NOTE_CHARS, note_opening
+
+        for name, entry in self._zoo().items():
+            opening = note_opening(entry["notes"])
+            assert entry["notes"].strip().startswith(opening), name
+            assert len(opening) <= SUMMARY_NOTE_CHARS, name
+
+    def test_a_citation_does_not_end_a_sentence(self):
+        from knowledge.search.index_content import note_opening
+
+        notes = "Jordan et al. (2025). Reduces optimization to decoding. More."
+        assert note_opening(notes, limit=60) == ("Jordan et al. (2025). "
+                                                 "Reduces optimization to decoding.")
+
+    def test_the_first_sentence_is_kept_whatever_its_length(self):
+        from knowledge.search.index_content import note_opening
+
+        assert note_opening("A long first sentence. Second.", limit=5) == "A long first sentence."

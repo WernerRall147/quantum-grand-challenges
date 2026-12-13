@@ -25,7 +25,7 @@ says so, rather than being rounded up.
 | **Evaluation latency** | **22s median, and you can quote it** | 40 probe runs 12-18 Sep 2026: min 15.4s, median 21.9s, p95 28.7s, max 33.8s. Ten live calls on 18 Sep across five prompts: 18.7-24.4s. Earlier guidance said not to quote a number, on the strength of five hand-run calls on 2026-08-31 that included a 98.0s outlier; that prompt now returns in 18.7s and the spread has not recurred in 40 automated samples. Still rehearse against two minutes - the router picks the model |
 | **~92% of that time is model inference** | the answer to "where does the time go?" | `model_seconds` on 18 Sep: 16.5-22.4s of an 18.7-24.4s total. Everything this repo owns - routing, retrieval, assembly - is 1.0-2.2s, network round trip included |
 | **~50s for code generation** | beat 3, estimation working | 50.2s on 2026-08-31, revision 0000080. Slower than a verdict because it compiles, retries on error, then costs the circuit |
-| **1547 tests, none failing** | kept current by `tooling/test_doc_claims.py`, which checks the count against what pytest collects and that CI's pytest steps run every collected test | `pytest -q`; CI runs every one. Some skip there by design: the Blender integration tests without `BLENDER` set, and one hook test that needs the website's TypeScript (`npm ci` in `website/`), which the separate website-typecheck job installs in its own runner. This line said "passing" for a count it only checked by collection, and was 116 when the suite was 214, and 214 when it was 243 |
+| **1595 tests, none failing** | kept current by `tooling/test_doc_claims.py`, which checks the count against what pytest collects and that CI's pytest steps run every collected test | `pytest -q`; CI runs every one. Some skip there by design: the Blender integration tests without `BLENDER` set, and one hook test that needs the website's TypeScript (`npm ci` in `website/`), which the separate website-typecheck job installs in its own runner. This line said "passing" for a count it only checked by collection, and was 116 when the suite was 214, and 214 when it was 243 |
 | **The router decides in well under a millisecond** | beat 2's line, and the one figure worth saying out loud | Production 2026-09-01: `route_platform` 0.1 ms in requests whose model call took 21.5 s and 25.1 s. Re-measured in-process 18 Sep over the 22 evaluation cases: median 0.024 ms, max 0.095 ms. Say it as a ratio - "a fraction of a millisecond against twenty-odd seconds" - because the model call has been seen at 98s and the ratio survives that, an exact figure does not |
 | **The ordering is enforced, not asserted** | a test, not a comment | `agents/tests/test_trace_ordering.py` fails if any routing span starts after the model span. Watched failing under deliberate sabotage before it was trusted - the first version of the check passed anyway, because it compared only the first name match |
 
@@ -374,7 +374,7 @@ feature list.
 | What does that cost you? | 1-2 KB on a response that already carries the explanation and often generated Q#, and about 17 records per evaluation in Application Insights, which is inside the free grant. |
 | Could you have done this with logs? | You could log the same facts. What you get from spans is the *order* and the nesting for free, which is the thing being claimed - and one id that joins the browser session to the backend request. |
 | Do you know if anyone gets stuck waiting? | That is the one thing the backend trace cannot tell you, which is why Clarity is on the site. It answers "did they wait", the trace answers "what happened while they did". **Only if asked** - do not raise it. |
-| Can you submit a job right now? | **No, and the reason is worth telling** - see C7 below. Do not attempt it on camera. |
+| Can you submit a job right now? | **Yes, again since 2026-12-13** - see C7 below for the two ways it broke. Do not attempt it on camera. |
 | Why search, and not factoring? Shor is the famous one. | **Because search is the one that survives contact.** The app does return `QUANTUM_ADVANTAGE` for RSA-2048, and the Q# compiled 3 times out of 3 - but the local demo does not actually factor 15. Quantum period finding returns r=8 where the classical period is 4, and the GCDs come back 15 and 1 rather than 3 and 5. The generated circuit's estimate also swung **60,665 → 17 → 17** physical qubits across three runs on 2026-09-01. Saying "this is what breaking RSA costs" over the number 17 is a credibility failure with a live audience. Grover runs, is provably optimal, and its estimate is stable. |
 
 ## C7. "Can you submit a job right now?" - yes, and here is one from today
@@ -433,6 +433,10 @@ workspace identity holds Storage Blob Data Contributor. The next submission, job
 with a compile error on `__quantum__qis__ccx__body`, quoted with opaque pointers (`ptr null`). The
 same kernel, unchanged since, passed `h2-1sc` on 2026-09-02 as job
 `190b6863-a709-11f1-bb02-f068e3583cd5`, and it still compiles locally to typed-pointer QIR 1.0.
+Quantinuum no longer accepts the Toffoli instruction, so since #337 the submitters write each one
+out as Clifford+T for a Quantinuum target, and `tooling/test_quantinuum_qir.py` checks that the
+replacement is exactly the Toffoli. On 2026-12-13 all 20 hardware kernels passed `h2-1sc`, the
+nine with Toffolis rewritten, this one as job `c265464a-f6d4-11f1-8b4f-f068e3583cd5`.
 
 ```powershell
 az group create -n mrg-qgc-af-demo -l eastus --tags SecurityControl=Ignore

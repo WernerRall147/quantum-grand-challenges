@@ -522,9 +522,19 @@
   "tooling/measure_corpus_decidability.py": [
     "agents/tests/test_corpus_decidability.py"
   ],
+  "tooling/quantinuum_qir.py": [
+    "problems/archived/03_qae_risk/python/submit_azure.py",
+    "tooling/azure_submit_kernels.py",
+    "tooling/run_simulator_matrix.py",
+    "tooling/submit_all_syntax_check.py",
+    "tooling/submit_one_kernel.py",
+    "tooling/test_quantinuum_qir.py"
+  ],
   "tooling/quantum_provenance.py": [
     "tooling/azure/submit_job_auto.py",
     "tooling/run_simulator_matrix.py",
+    "tooling/submit_one_kernel.py",
+    "tooling/test_quantinuum_qir.py",
     "tooling/test_quantum_provenance.py"
   ],
   "tooling/reconcile_algorithm_zoo.py": [
@@ -565,12 +575,14 @@
     ".github/workflows/ci-cd.yml"
   ],
   "tooling/run_simulator_matrix.py": [
+    "tooling/test_quantinuum_qir.py",
     "tooling/test_quantum_readiness.py"
   ],
   "tooling/sota_watch.py": [
     ".github/workflows/sota-watch.yml"
   ],
   "tooling/submit_one_kernel.py": [
+    "tooling/test_quantinuum_qir.py",
     "tooling/test_submit_one_kernel.py"
   ],
   "tooling/test_advantage_claims.py": [

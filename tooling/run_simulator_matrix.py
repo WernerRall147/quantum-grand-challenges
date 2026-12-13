@@ -28,9 +28,11 @@ from pathlib import Path
 
 if __package__:
     from .discover_problems import discover_all_problems
+    from .quantinuum_qir import for_target
     from .quantum_provenance import build_run_provenance
 else:
     from discover_problems import discover_all_problems
+    from quantinuum_qir import for_target
     from quantum_provenance import build_run_provenance
 
 REPO = Path(__file__).resolve().parent.parent
@@ -231,8 +233,10 @@ def main():
                     })
                     continue
 
+                sent, rewritten = for_target(qir, target_id)
+                compiled = qir if rewritten else None
                 try:
-                    job = target.submit(qir, f"qgc-{name}", shots=cfg["shots"])
+                    job = target.submit(sent, f"qgc-{name}", shots=cfg["shots"])
                     job.wait_until_completed(timeout_secs=900)
                     res = job.get_results()
                     print(f"ok  job={job.details.id[:8]}")
@@ -246,7 +250,8 @@ def main():
                         target_profile=cfg["profile"],
                         shots=cfg["shots"],
                         status="succeeded",
-                        qir=qir,
+                        qir=sent,
+                        compiled_qir=compiled,
                     )
                     provenance.append(record | {"job_id": job.details.id})
                     records.append(record | {
@@ -267,7 +272,8 @@ def main():
                         target_profile=cfg["profile"],
                         shots=cfg["shots"],
                         status="failed",
-                        qir=qir,
+                        qir=sent,
+                        compiled_qir=compiled,
                     )
                     records.append(record | {
                         "execution": "azure-quantum",

@@ -99,12 +99,15 @@ def build_run_provenance(
     input_format: str = "qir.v1",
     expected_target_profile: str | None = None,
     qir: Any | None = None,
+    compiled_qir: Any | None = None,
     job_id: str | None = None,
 ) -> dict[str, Any]:
     """Build a source-bound record for a simulator or Quantum job.
 
     The caller controls where the record is stored. Job IDs belong only in
     private or gitignored stores; public website data must omit the argument.
+    `qir` is what the target was given; `compiled_qir`, when it differs, is what
+    qsharp.compile produced, as for Quantinuum (tooling/quantinuum_qir.py).
     """
     input_hash = qir_sha256(qir) if qir is not None else None
     record: dict[str, Any] = {
@@ -125,6 +128,8 @@ def build_run_provenance(
         "qir_sha256": input_hash if "qir" in input_format.lower() else None,
         **repository_state(repo_root),
     }
+    if compiled_qir is not None:
+        record["compiled_qir_sha256"] = qir_sha256(compiled_qir)
     if job_id is not None:
         record["job_id"] = job_id
     return record

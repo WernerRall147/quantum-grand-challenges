@@ -120,6 +120,12 @@ python tooling/submit_one_kernel.py 15_database_search quantinuum.sim.h2-1e `
 python tooling/fetch_azure_job.py <job-id> --dest <folder> --expect "[0, 1, 1, 1]"
 ```
 
+**A new run does not submit `input.qir.ll`.** Quantinuum's compiler stopped accepting the
+Toffoli instruction after this run, so `submit_one_kernel.py` writes each of the kernel's
+Toffolis out as Clifford+T before submitting to Quantinuum, and prints the hashes of the
+compiled and the submitted QIR (#337). Each replacement equals the Toffoli exactly, which
+`tooling/test_quantinuum_qir.py` checks, so the circuit computes the same thing.
+
 **Quota.** `h2-1e` is metered in eHQC and shared across the subscription. This 100-shot run
 consumed **40.18**. A 200-shot attempt minutes earlier wanted 75.36 against 42.66 remaining
 and was rejected with `NotEnoughQuota`. If that happens, lower `--shots`; retrying will not

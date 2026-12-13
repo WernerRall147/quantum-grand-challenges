@@ -374,7 +374,7 @@ feature list.
 | What does that cost you? | 1-2 KB on a response that already carries the explanation and often generated Q#, and about 17 records per evaluation in Application Insights, which is inside the free grant. |
 | Could you have done this with logs? | You could log the same facts. What you get from spans is the *order* and the nesting for free, which is the thing being claimed - and one id that joins the browser session to the backend request. |
 | Do you know if anyone gets stuck waiting? | That is the one thing the backend trace cannot tell you, which is why Clarity is on the site. It answers "did they wait", the trace answers "what happened while they did". **Only if asked** - do not raise it. |
-| Can you submit a job right now? | **No, and the reason is worth telling** - see C7 below. Do not attempt it on camera. |
+| Can you submit a job right now? | **Yes, again since 2026-12-13** - see C7 below for the two ways it broke. Do not attempt it on camera. |
 | Why search, and not factoring? Shor is the famous one. | **Because search is the one that survives contact.** The app does return `QUANTUM_ADVANTAGE` for RSA-2048, and the Q# compiled 3 times out of 3 - but the local demo does not actually factor 15. Quantum period finding returns r=8 where the classical period is 4, and the GCDs come back 15 and 1 rather than 3 and 5. The generated circuit's estimate also swung **60,665 → 17 → 17** physical qubits across three runs on 2026-09-01. Saying "this is what breaking RSA costs" over the number 17 is a credibility failure with a live audience. Grover runs, is provably optimal, and its estimate is stable. |
 
 ## C7. "Can you submit a job right now?" - yes, and here is one from today
@@ -433,6 +433,10 @@ workspace identity holds Storage Blob Data Contributor. The next submission, job
 with a compile error on `__quantum__qis__ccx__body`, quoted with opaque pointers (`ptr null`). The
 same kernel, unchanged since, passed `h2-1sc` on 2026-09-02 as job
 `190b6863-a709-11f1-bb02-f068e3583cd5`, and it still compiles locally to typed-pointer QIR 1.0.
+Quantinuum no longer accepts the Toffoli instruction, so since #337 the submitters write each one
+out as Clifford+T for a Quantinuum target, and `tooling/test_quantinuum_qir.py` checks that the
+replacement is exactly the Toffoli. On 2026-12-13 all 20 hardware kernels passed `h2-1sc`, the
+nine with Toffolis rewritten, this one as job `c265464a-f6d4-11f1-8b4f-f068e3583cd5`.
 
 ```powershell
 az group create -n mrg-qgc-af-demo -l eastus --tags SecurityControl=Ignore

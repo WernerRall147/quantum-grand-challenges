@@ -35,12 +35,13 @@ sys.path.insert(0, str(REPO))
 from agents.classifier.platform_router import (  # noqa: E402
     KNOWN_SPEEDUPS, QUALIFIED_SPEEDUPS, STRONG_QUANTUM_SPEEDUPS, TROYER_VERDICTS,
 )
+from knowledge.search.index_content import SUMMARY_NOTE_CHARS, note_opening  # noqa: E402
 
 INDEX_PATH = REPO / "knowledge" / "data" / "algorithm_zoo_index.json"
 ZOO_PATH = REPO / "knowledge" / "data" / "zoo_references.json"
 
 REQUIRED_FIELDS = ("name", "category", "speedup_class", "troyer_verdict",
-                   "io_bottleneck", "naturally_quantum", "notes")
+                   "io_bottleneck", "naturally_quantum", "notes", "classical_best")
 
 # Zoo speedup wording -> our vocabulary. Anything else scaffolds blank for a human.
 SPEEDUP_FROM_ZOO = {
@@ -81,6 +82,17 @@ def validate(entries: list[dict], declared_total: int | None = None) -> list[str
                     f"{label}: {field} is {entry[field]!r}, must be a real boolean - "
                     "a string is truthy and would invert the filter"
                 )
+
+        # Keyword search reads the note's opening, whole sentences up to a limit (#332). A
+        # first sentence over the limit is kept whole, so it would be matched like the long
+        # notes that outranked the right entry for unrelated questions.
+        opening = note_opening(str(entry.get("notes", "")))
+        if len(opening) > SUMMARY_NOTE_CHARS:
+            problems.append(
+                f"{label}: the note opens with a {len(opening)}-character sentence and keyword "
+                f"search reads it whole. Open with a headline of at most {SUMMARY_NOTE_CHARS} "
+                "characters and put the conditions after it."
+            )
 
         speedup = entry.get("speedup_class")
         if speedup is not None and speedup not in KNOWN_SPEEDUPS:

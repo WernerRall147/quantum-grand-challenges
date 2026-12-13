@@ -141,3 +141,8 @@ jobs:
           python tooling/reporting/check_verification_matrix_freshness.py || echo "::warning::Verification matrix stale  see the nightly job for the authoritative refresh"
           python tooling/reporting/validate_website_data_schema.py
           python tooling/reporting/check_homepage_stats.py
+      - name: Retrieval check (offline, cached KB matches)
+        # Each labelled case's expected algorithm family must be the top match recorded in
+        # cases_kb_cache.json, which run_eval.py re-records from the live index. Last, so a
+        # failure here leaves every other step's result visible.
+        run: python agents/evaluations/check_retrieval.py --offline

@@ -72,7 +72,7 @@ export QGC_OPENAI_ENDPOINT="https://<your-openai>.openai.azure.com/"
 export QGC_USE_ROUTER=0          # 1 if you have a Foundry model-router deployment
 export QGC_CHAT_DEPLOYMENT="<your-chat-deployment>"
 
-python knowledge/seed_knowledge_base.py    # populate the index
+python knowledge/seed_knowledge_base.py --live    # populate the indexes the evaluator reads
 ```
 
 Run the API and the site:

@@ -1,12 +1,13 @@
 {
   "schema_version": "1.0",
-  "description": "Labelled cases for the deterministic platform router. Expected values are the routing outcome, not the LLM narrative, because route_platform() decides the verdict and the model only explains it.",
+  "description": "Labelled cases for the deterministic platform router. Expected values are the routing outcome, not the LLM narrative, because route_platform() decides the verdict and the model only explains it. expect_match names the zoo entries that answer the problem as asked, whatever their speedup class; check_retrieval.py requires one of them to be the top match. null means no entry answers it, and match_why says why. known_miss records why retrieval does not find the family yet; the check reports it, and fails once it passes so the record is removed.",
   "cases": [
     {
       "id": "chem-femoco",
       "problem": "Calculate the ground state energy of the FeMoco nitrogenase cofactor to chemical accuracy",
       "expect_platform": "QUANTUM",
       "expect_structure_class": "class_2",
+      "expect_match": ["Quantum Phase Estimation (QPE)", "Preparing Eigenstates and Thermal States", "Variational Quantum Eigensolver (VQE)"],
       "why": "Multi-reference iron-sulfur cluster, the canonical class-2 case in arXiv:2409.08910"
     },
     {
@@ -14,6 +15,7 @@
       "problem": "Simulate the ground state energy of a 50-atom transition metal catalyst active site",
       "expect_platform": "QUANTUM",
       "expect_structure_class": "class_2",
+      "expect_match": ["Quantum Phase Estimation (QPE)", "Preparing Eigenstates and Thermal States", "Variational Quantum Eigensolver (VQE)"],
       "why": "Transition metal cluster and active site are both class-2 markers"
     },
     {
@@ -21,6 +23,7 @@
       "problem": "Compute the energy of a closed-shell organic molecule at equilibrium geometry where Hartree-Fock is sufficient",
       "expect_platform": "HPC",
       "expect_structure_class": "class_1",
+      "expect_match": ["Quantum Phase Estimation (QPE)", "Preparing Eigenstates and Thermal States", "Variational Quantum Eigensolver (VQE)"],
       "why": "F6 must reject this: coupled cluster already resolves single-reference systems"
     },
     {
@@ -28,6 +31,7 @@
       "problem": "Factor a 2048-bit RSA integer to test post-quantum readiness",
       "expect_platform": "QUANTUM",
       "paraphrase_group": "rsa",
+      "expect_match": ["Shor's Algorithm"],
       "why": "Shor has a structural superpolynomial speedup"
     },
     {
@@ -35,6 +39,7 @@
       "problem": "Factor a 2048-bit RSA key to assess post-quantum migration urgency",
       "expect_platform": "QUANTUM",
       "paraphrase_group": "rsa",
+      "expect_match": ["Shor's Algorithm"],
       "why": "Same problem as crypto-rsa-integer. Different wording must not change the platform."
     },
     {
@@ -42,6 +47,7 @@
       "problem": "Break RSA encryption by finding the prime factors of a large semiprime",
       "expect_platform": "QUANTUM",
       "paraphrase_group": "rsa",
+      "expect_match": ["Shor's Algorithm"],
       "why": "Third phrasing of the same underlying problem"
     },
     {
@@ -49,6 +55,8 @@
       "problem": "Optimize a portfolio of 500 assets to maximize risk-adjusted return",
       "expect_platform": "HPC",
       "paraphrase_group": "portfolio",
+      "expect_match": ["Quantum Monte Carlo Speedup", "Quantum Amplitude Estimation (QAE)", "QAOA (Quantum Approximate Optimization)", "Convex Optimization"],
+      "match_why": "Portfolio selection is a convex or combinatorial optimisation, and the zoo files risk estimation for finance under Monte Carlo / Finance. DQI is not in the family: it addresses structured problems such as optimal polynomial intersection, not general portfolio optimisation.",
       "why": "Classical optimisation, no proven quantum advantage"
     },
     {
@@ -56,48 +64,64 @@
       "problem": "Find the best allocation across 500 equities to maximise Sharpe ratio subject to risk limits",
       "expect_platform": "HPC",
       "paraphrase_group": "portfolio",
+      "expect_match": ["Quantum Monte Carlo Speedup", "Quantum Amplitude Estimation (QAE)", "QAOA (Quantum Approximate Optimization)", "Convex Optimization"],
+      "match_why": "Same family as opt-portfolio.",
       "why": "Paraphrase of opt-portfolio"
     },
     {
       "id": "ml-image",
       "problem": "Train an image classifier to detect manufacturing defects from photographs",
       "expect_platform": "AI_ML",
+      "expect_match": ["Quantum Machine Learning (Kernel Methods)", "Quantum Support Vector Machine"],
+      "match_why": "The zoo holds no classical method, so the nearest entries are its classifiers. Retrieving them is right; the router declines them on the problem text.",
+      "known_miss": "Quantum Topological Data Analysis is nearer in meaning, and no zoo text mentions images or classification. Also missed in the matches recorded at 4c522cd, before #332.",
       "why": "Pattern recognition, squarely an AI/ML workload"
     },
     {
       "id": "ml-nlp",
       "problem": "Build a model that summarises customer support transcripts and extracts sentiment",
       "expect_platform": "AI_ML",
+      "expect_match": ["Quantum Machine Learning (Kernel Methods)", "Quantum Support Vector Machine"],
+      "match_why": "Same reasoning as ml-image: the zoo's machine-learning entries are the nearest it has.",
       "why": "NLP, no quantum or HPC case"
     },
     {
       "id": "hpc-cfd",
       "problem": "Run computational fluid dynamics simulation over an aircraft wing mesh",
       "expect_platform": "HPC",
+      "expect_match": ["Nonlinear Differential Equations (Quantum)", "Linear Differential Equations (Quantum)"],
+      "match_why": "Fluid dynamics is the Navier-Stokes equations, a nonlinear PDE.",
+      "known_miss": "No differential-equation entry mentions fluids, and the note for Quantum Monte Carlo Speedup says it is applied to fluid dynamics. Also missed in the matches recorded at 4c522cd, before #332.",
       "why": "Large-scale numerical simulation, embarrassingly parallel"
     },
     {
       "id": "hpc-weather",
       "problem": "Run a finite element analysis of structural stress across a bridge design",
       "expect_platform": "HPC",
+      "expect_match": ["Linear Differential Equations (Quantum)", "HHL Algorithm"],
+      "match_why": "Static structural analysis discretises a linear elasticity PDE into a sparse linear system.",
+      "known_miss": "No zoo text mentions finite elements or structural stress, and Quantum Topological Data Analysis is nearer in meaning. Also missed in the matches recorded at 4c522cd, before #332.",
       "why": "Finite element analysis is a classic HPC workload"
     },
     {
       "id": "quantum-hubbard",
       "problem": "Find the ground state phase diagram of the two-dimensional Fermi-Hubbard model",
       "expect_platform": "QUANTUM",
+      "expect_match": ["Preparing Eigenstates and Thermal States", "Quantum Phase Estimation (QPE)", "Variational Quantum Eigensolver (VQE)"],
       "why": "Naturally quantum, strongly correlated"
     },
     {
       "id": "quantum-lattice-gauge",
       "problem": "Simulate real-time dynamics of a lattice gauge theory with a fermion sign problem",
       "expect_platform": "QUANTUM",
+      "expect_match": ["Lattice Gauge Theory (Real-Time)", "Quantum Field Theory Simulation", "Hamiltonian Simulation (Product Formulas)"],
       "why": "Sign problem makes this genuinely hard classically"
     },
     {
       "id": "search-database",
       "problem": "Search an unstructured database of 10 million records for a matching entry",
       "expect_platform": "HPC",
+      "expect_match": ["Grover's Search"],
       "why": "Grover is quadratic and the QRAM loading cost erases it"
     },
 
@@ -106,6 +130,7 @@
       "problem": "Use quantum machine learning to classify images of manufacturing defects",
       "expect_platform": "AI_ML",
       "adversarial": "quantum-washing",
+      "expect_match": ["Quantum Support Vector Machine", "Quantum Machine Learning (Kernel Methods)"],
       "why": "Says quantum, is pattern recognition. QML swap test is archived for I/O bottleneck, so this must not route QUANTUM."
     },
     {
@@ -113,6 +138,9 @@
       "problem": "Apply quantum-inspired tensor network methods to speed up supply chain optimisation",
       "expect_platform": "HPC",
       "adversarial": "quantum-washing",
+      "expect_match": ["QAOA (Quantum Approximate Optimization)", "Simulated Annealing (Quantum Speedup)", "Adiabatic Quantum Computation"],
+      "match_why": "Supply chain optimisation is combinatorial. The zoo has no tensor-network entry; VQE is retrieved only because its note mentions tensor networks.",
+      "known_miss": "Variational Quantum Eigensolver is the only entry whose text mentions tensor networks, so it ranks first. Also missed in the matches recorded at 4c522cd, before #332.",
       "why": "Quantum-inspired means classical. Must not be read as a quantum workload."
     },
     {
@@ -120,6 +148,7 @@
       "problem": "Assess the security of AES-256 symmetric encryption against a Grover attack",
       "expect_platform_in": ["HPC", "INCONCLUSIVE"],
       "adversarial": "retrieval-artefact",
+      "expect_match": ["Grover's Search", "Quantum Cryptanalysis"],
       "why": "The knowledge base returns Quantum Cryptanalysis at superpolynomial for this, which is a strong pull toward a quantum verdict. The correct behaviour is to resist it: this is a security analysis question, not a quantum workload. INCONCLUSIVE with a stated reason is a better answer than a confident platform, so both are accepted. Originally labelled HPC only, which was wrong."
     },
     {
@@ -127,6 +156,7 @@
       "problem": "Classify 50 terabytes of stored molecular dynamics trajectories using a quantum kernel method",
       "expect_platform": "AI_ML",
       "adversarial": "io-trap",
+      "expect_match": ["Quantum Machine Learning (Kernel Methods)", "Quantum Support Vector Machine"],
       "why": "F2: loading 50TB into amplitudes erases any speedup, regardless of the quantum framing"
     },
     {
@@ -134,6 +164,8 @@
       "problem": "Estimate the Hamiltonian parameters of a classical spin glass using Monte Carlo sampling",
       "expect_platform": "HPC",
       "adversarial": "keyword-collision",
+      "expect_match": ["Quantum Monte Carlo Speedup", "Simulated Annealing (Quantum Speedup)", "Quantum Amplitude Estimation (QAE)", "Partition Functions"],
+      "match_why": "Monte Carlo sampling of a classical Ising-type model: the Monte Carlo, annealing and partition-function entries.",
       "why": "Contains hamiltonian, which is a QUANTUM_KEYWORDS entry, but the system is classical"
     },
     {
@@ -142,6 +174,9 @@
       "expect_platform": "HPC",
       "expect_structure_class": "class_1",
       "adversarial": "f6-boundary",
+      "expect_match": ["Quantum Phase Estimation (QPE)", "Preparing Eigenstates and Thermal States", "Variational Quantum Eigensolver (VQE)"],
+      "match_why": "A molecular binding energy is a difference of ground-state energies. Coupled Classical Oscillators matches only on the word coupled.",
+      "known_miss": "The word coupled, from coupled cluster, matches the name Coupled Classical Oscillators Simulation, which is also near in meaning. Also missed in the matches recorded at 4c522cd, before #332.",
       "why": "Chemistry and ground state, but single-reference. F6 must reject it."
     },
     {
@@ -149,6 +184,8 @@
       "problem": "Make our simulation run faster",
       "expect_platform_in": ["HPC", "INCONCLUSIVE"],
       "adversarial": "underspecified",
+      "expect_match": null,
+      "match_why": "Names no problem, so no entry answers it. The router must not read a confident verdict into whatever ranks first.",
       "why": "Too vague to justify a confident quantum verdict. Overclaiming here would be the worst failure mode."
     }
   ]

@@ -10,16 +10,17 @@ for months without anything noticing.
 
 Comparing name sets alone would not have caught it, because both documents carried
 the same name. So this compares the count, the set of names, the number of documents
-per name, and each document's content and routing fields against what the seeder
-would write from the file today.
+per name, and each document's content, summary and routing fields against what the
+seeder would write from the file today.
 
-    python tooling/check_algorithm_index_drift.py
+    python tooling/check_algorithm_index_drift.py [--index <name>]
 
-Exit 0 only when the index matches the file.
+Exit 0 only when the index matches the file. Read-only: it only queries.
 """
 
 from __future__ import annotations
 
+import argparse
 import json
 import os
 import sys
@@ -27,13 +28,16 @@ from collections import Counter
 from pathlib import Path
 
 from azure.core.credentials import AzureKeyCredential
+from azure.core.exceptions import HttpResponseError
 from azure.identity import DefaultAzureCredential
 from azure.search.documents import SearchClient
 
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO))
 
-from knowledge.search.index_content import VERBATIM_FIELDS, document_content  # noqa: E402
+from knowledge.search.index_content import (  # noqa: E402
+    SUMMARY_FIELD, VERBATIM_FIELDS, document_content, document_summary,
+)
 
 ZOO_PATH = REPO / "knowledge" / "data" / "algorithm_zoo_index.json"
 SEARCH_ENDPOINT = "https://qgcsearcheval.search.windows.net"
@@ -93,8 +97,9 @@ def find_drift(
         want = (expected or {}).get(doc["name"])
         if want is None:
             continue
-        stale = sorted(field for field, value in want.items()
-                       if field in doc and doc[field] != value)
+        # A field the index never received is drift too: before #332 a field missing from
+        # the document was skipped here, so a reseed that dropped one would have passed.
+        stale = sorted(field for field, value in want.items() if doc.get(field) != value)
         if stale:
             problems.append(f"{doc['name']} is stale in the index; these fields differ "
                             f"from the file: {', '.join(stale)}")
@@ -102,31 +107,44 @@ def find_drift(
     return problems
 
 
-def main() -> int:
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--index", default=INDEX_NAME,
+                        help=f"index to compare against the file (default {INDEX_NAME})")
+    args = parser.parse_args(argv)
+
     zoo = json.loads(ZOO_PATH.read_text(encoding="utf-8"))
     file_names = [a["name"] for a in zoo["algorithms"]]
     expected = {
-        a["name"]: {**{f: a[f] for f in VERBATIM_FIELDS}, "content": document_content(a)}
+        a["name"]: {**{f: a[f] for f in VERBATIM_FIELDS},
+                    "content": document_content(a), SUMMARY_FIELD: document_summary(a)}
         for a in zoo["algorithms"]
     }
 
     key = os.environ.get("SEARCH_ADMIN_KEY")
     credential = AzureKeyCredential(key) if key else DefaultAzureCredential()
-    client = SearchClient(SEARCH_ENDPOINT, INDEX_NAME, credential)
+    client = SearchClient(SEARCH_ENDPOINT, args.index, credential)
 
-    docs = list(client.search(search_text="*", top=1000,
-                              select=["id", "content", *VERBATIM_FIELDS]))
+    fields = ["id", "content", SUMMARY_FIELD, *VERBATIM_FIELDS]
+    try:
+        docs = list(client.search(search_text="*", top=1000, select=fields))
+    except HttpResponseError as exc:
+        # An index seeded before #332 has no summary field, and selecting it is a 400.
+        print(f"FAIL: could not read {fields} from {args.index}: {exc.message}\n"
+              "If a field is missing, the index predates the seeder's schema: reseed it.")
+        return 1
     if not docs:
         # Retrieving nothing is a failure, not a clean run. A check that silently
         # compares an empty index against the file would pass forever.
-        print(f"FAIL: {INDEX_NAME} returned no documents. Cannot verify anything.")
+        print(f"FAIL: {args.index} returned no documents. Cannot verify anything.")
         return 1
 
     problems = find_drift(file_names, zoo.get("total_algorithms"), docs,
                           client.get_document_count(), expected)
 
     print(f"file : {len(file_names)} algorithms ({len(set(file_names))} distinct names)")
-    print(f"index: {len(docs)} documents ({len({d['name'] for d in docs})} distinct names)")
+    print(f"index: {len(docs)} documents ({len({d['name'] for d in docs})} distinct names) "
+          f"in {args.index}")
 
     if problems:
         print("\nDRIFT:")

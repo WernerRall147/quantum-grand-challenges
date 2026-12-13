@@ -61,6 +61,9 @@
     "agents/code_generator/generate.py",
     "agents/tests/test_stdlib_index.py"
   ],
+  "agents/evaluations/check_retrieval.py": [
+    ".github/workflows/ci-cd.yml"
+  ],
   "agents/evaluations/run_codegen_eval.py": [
     ".github/workflows/codegen-live-check.yml",
     "agents/tests/test_codegen_eval.py"
@@ -119,10 +122,13 @@
   ],
   "knowledge/search/index_content.py": [
     "agents/tests/test_evaluator_smoke.py",
+    "knowledge/search/kb_client.py",
     "knowledge/seed_knowledge_base.py",
-    "tooling/check_algorithm_index_drift.py"
+    "tooling/check_algorithm_index_drift.py",
+    "tooling/validate_algorithm_index.py"
   ],
   "knowledge/search/kb_client.py": [
+    "agents/evaluations/check_retrieval.py",
     "agents/evaluations/run_eval.py",
     "agents/evaluations/run_foundry_eval.py",
     "agents/orchestrator/evaluate.py",

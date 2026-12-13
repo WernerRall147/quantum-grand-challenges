@@ -52,6 +52,10 @@ See docs/AzureFriday/deck-notes.md, "Can you submit a job right now?".
 QUOTA. h2-1e is metered in eHQC and the allowance is shared across the
 subscription. 200 shots of this kernel wanted 75.36 and was rejected; 100 shots
 went through. If you see `NotEnoughQuota`, lower --shots rather than retrying.
+
+TOFFOLIS. Quantinuum's compiler rejects the Toffoli instruction the QDK emits, so for
+a Quantinuum target each one is written out as Clifford+T before submission and both
+hashes are printed: tooling/quantinuum_qir.py, #337.
 """
 
 from __future__ import annotations
@@ -67,6 +71,8 @@ REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO))
 
 from tooling.discover_problems import resolve_problem_dir  # noqa: E402
+from tooling.quantinuum_qir import for_target  # noqa: E402
+from tooling.quantum_provenance import qir_sha256  # noqa: E402
 
 SUBSCRIPTION_ID = "82cd08af-0dac-4fc5-8a3a-f2ab9e4679c3"
 TENANT_ID = "dc692f3e-104b-4247-b52c-23692694684a"
@@ -224,8 +230,13 @@ def main() -> int:
     if not local:
         print(f"space  : {args.resource_id or f'{args.workspace} in {args.resource_group}'}")
 
-    entry, qir = compile_kernel(kernel, args.target_id)
+    entry, compiled = compile_kernel(kernel, args.target_id)
     print(f"entry  : {entry}()  - compiled to QIR")
+    qir, rewritten = for_target(compiled, args.target_id)
+    if rewritten:
+        print(f"QIR    : {rewritten} Toffolis written out as Clifford+T for Quantinuum")
+        print(f"         sha256 compiled {qir_sha256(compiled)}")
+        print(f"         sha256 sent     {qir_sha256(qir)}")
 
     if local:
         counts = run_locally(entry, args.shots)

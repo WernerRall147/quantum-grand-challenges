@@ -9,6 +9,11 @@ import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
 
+if __package__:
+    from .quantinuum_qir import for_target
+else:
+    from quantinuum_qir import for_target
+
 PROBLEMS_DIR = Path(__file__).resolve().parent.parent / "problems"
 HISTORY_PATH = Path(__file__).resolve().parent.parent / "website" / "data" / "azureRunHistory.json"
 
@@ -48,6 +53,7 @@ def submit_via_sdk(problem_id, target_id, qir_data, shots):
         credential = AzureCliCredential(tenant_id="dc692f3e-104b-4247-b52c-23692694684a")
         workspace = Workspace(resource_id=RESOURCE_ID, location="eastus", credential=credential)
         target = workspace.get_targets(target_id)
+        qir_data, _ = for_target(qir_data, target_id)
         job = target.submit(qir_data, f"qgc-{problem_id}", shots=shots)
         job_id = job.details.id if hasattr(job, "details") else str(job)
         return job_id, None

@@ -1,14 +1,14 @@
 {
   "repo_relative_root": ".",
   "counts": {
-    "tracked": 1391,
-    "code_files": 354,
-    "python": 278,
+    "tracked": 1393,
+    "code_files": 356,
+    "python": 280,
     "qsharp": 58,
     "ts": 18,
-    "edges": 328,
-    "roots": 335,
-    "reachable": 381
+    "edges": 338,
+    "roots": 336,
+    "reachable": 383
   },
   "nodes": [
     ".github/hooks/scripts/agent_gates.py",
@@ -262,6 +262,7 @@
     "tooling/kernel_opt/tasks/controlled_increment/reference.py",
     "tooling/measure_corpus_decidability.py",
     "tooling/provision_foundry_agent.py",
+    "tooling/quantinuum_qir.py",
     "tooling/quantum_provenance.py",
     "tooling/reconcile_algorithm_zoo.py",
     "tooling/reporting/audit_azure_run_history_metrics.py",
@@ -314,6 +315,7 @@
     "tooling/test_qdk_samples_provenance.py",
     "tooling/test_qpe_kernels.py",
     "tooling/test_qsharp_validation.py",
+    "tooling/test_quantinuum_qir.py",
     "tooling/test_quantum_provenance.py",
     "tooling/test_quantum_readiness.py",
     "tooling/test_quantum_safety.py",
@@ -940,6 +942,10 @@
       "tooling/estimator/run_estimation.py"
     ],
     [
+      "problems/archived/03_qae_risk/python/submit_azure.py",
+      "tooling/quantinuum_qir.py"
+    ],
+    [
       "problems/archived/03_qae_risk/python/test_analyze_parser.py",
       "problems/archived/03_qae_risk/python/analyze.py"
     ],
@@ -1216,6 +1222,10 @@
       "tooling/azure/azure_env.py"
     ],
     [
+      "tooling/azure_submit_kernels.py",
+      "tooling/quantinuum_qir.py"
+    ],
+    [
       "tooling/check_algorithm_index_drift.py",
       "knowledge/search/index_content.py"
     ],
@@ -1365,6 +1375,10 @@
     ],
     [
       "tooling/run_simulator_matrix.py",
+      "tooling/quantinuum_qir.py"
+    ],
+    [
+      "tooling/run_simulator_matrix.py",
       "tooling/quantum_provenance.py"
     ],
     [
@@ -1376,12 +1390,24 @@
       "knowledge/ingest/arxiv_ingester.py"
     ],
     [
+      "tooling/submit_all_syntax_check.py",
+      "tooling/quantinuum_qir.py"
+    ],
+    [
       "tooling/submit_hardware_kernels.py",
       "tooling/discover_problems.py"
     ],
     [
       "tooling/submit_one_kernel.py",
       "tooling/discover_problems.py"
+    ],
+    [
+      "tooling/submit_one_kernel.py",
+      "tooling/quantinuum_qir.py"
+    ],
+    [
+      "tooling/submit_one_kernel.py",
+      "tooling/quantum_provenance.py"
     ],
     [
       "tooling/test_certified_kernels.py",
@@ -1466,6 +1492,22 @@
     [
       "tooling/test_qdk_samples_provenance.py",
       "agents/code_generator/generate.py"
+    ],
+    [
+      "tooling/test_quantinuum_qir.py",
+      "tooling/quantinuum_qir.py"
+    ],
+    [
+      "tooling/test_quantinuum_qir.py",
+      "tooling/quantum_provenance.py"
+    ],
+    [
+      "tooling/test_quantinuum_qir.py",
+      "tooling/run_simulator_matrix.py"
+    ],
+    [
+      "tooling/test_quantinuum_qir.py",
+      "tooling/submit_one_kernel.py"
     ],
     [
       "tooling/test_quantum_provenance.py",

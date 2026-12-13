@@ -27,6 +27,9 @@ except ImportError:
 
 # ---------- Configuration ----------
 PROBLEM_DIR = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(PROBLEM_DIR.parents[2]))
+from tooling.quantinuum_qir import for_target  # noqa: E402
+
 ENV_FILE = PROBLEM_DIR / ".env.azure.local"
 KERNEL_FILE = PROBLEM_DIR / "qsharp" / "HardwareKernel.qs"
 ESTIMATES_DIR = PROBLEM_DIR / "estimates"
@@ -102,6 +105,9 @@ def main() -> int:
 
     target = workspace.get_targets(args.target)
     job_name = args.job_name or f"03_qae-risk-qdk-{datetime.now():%Y%m%d-%H%M%S}"
+    qir, rewritten = for_target(qir, args.target)
+    if rewritten:
+        print(f"{rewritten} Toffolis written out as Clifford+T for Quantinuum.")
     print(f"Submitting job '{job_name}' to {args.target} ({args.shots} shots) ...")
 
     job = target.submit(qir, job_name, shots=args.shots)

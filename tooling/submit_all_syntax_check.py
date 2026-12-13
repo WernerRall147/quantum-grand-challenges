@@ -13,6 +13,11 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 
+if __package__:
+    from .quantinuum_qir import for_target
+else:
+    from quantinuum_qir import for_target
+
 PROBLEMS_DIR = Path(__file__).resolve().parent.parent / "problems"
 
 # Subscription config
@@ -116,6 +121,7 @@ def main():
         # Submit to syntax checker
         try:
             job_name = f"{name}-qdk-sc-{datetime.now(timezone.utc):%Y%m%d}"
+            qir, _ = for_target(qir, TARGET)
             job = target.submit(qir, job_name, shots=SHOTS)
             print(f"   Submitted: {job.id} ({job_name})")
 

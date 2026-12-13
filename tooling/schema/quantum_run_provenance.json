@@ -70,6 +70,11 @@
       "type": ["string", "null"],
       "pattern": "^[0-9a-f]{64}$"
     },
+    "compiled_qir_sha256": {
+      "description": "The QIR qsharp.compile produced, when the target was given something else: Quantinuum payloads write each Toffoli out as Clifford+T (tooling/quantinuum_qir.py). input_sha256 and qir_sha256 are what the target was given.",
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
     "job_id": { "type": "string", "minLength": 1 }
   },
   "additionalProperties": true

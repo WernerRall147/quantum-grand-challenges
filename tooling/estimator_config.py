@@ -14,6 +14,7 @@ What lives here:
   - FACTORIES: the magic-state factories a QEC code can be composed with. The
     published estimates use DEFAULT_FACTORY; the others feed labelled scenarios.
   - make_architecture / make_isa_query: build the typed ``qdk.qre`` inputs.
+  - TracedProgram: share one Q# execution across a hardware comparison.
   - estimate_summary: run one estimation and reduce the Pareto frontier to the
     single representative point used by downstream consumers.
   - extract_summary: unified flat-dict shape for downstream consumers
@@ -33,10 +34,12 @@ from dataclasses import dataclass
 from typing import Any, Callable, Iterable, Iterator
 
 from qdk.qre import (
+    Application,
     Architecture,
     EstimationTable,
     EstimationTableEntry,
     ISAQuery,
+    Trace,
     estimate,
     instruction_name,
 )
@@ -374,8 +377,22 @@ def frontier_points(table: EstimationTable) -> list[dict[str, Any]]:
     ]
 
 
+@dataclass
+class TracedProgram(Application[None]):
+    """A QRE application that replays one execution, not the Q# that produced it."""
+
+    trace: Trace
+
+    @classmethod
+    def from_entry(cls, entry_expr: str) -> TracedProgram:
+        return cls(QSharpApplication(entry_expr).get_trace())
+
+    def get_trace(self, parameters: None = None) -> Trace:
+        return self.trace
+
+
 def estimate_table(
-    entry_expr: str,
+    entry_expr: str | TracedProgram,
     qubit_name: str,
     qec_name: str,
     max_error: float = DEFAULT_MAX_ERROR,
@@ -383,12 +400,12 @@ def estimate_table(
 ) -> EstimationTable:
     """The whole Pareto frontier for one combination. Empty when nothing is feasible.
 
-    Requires ``qsharp.init(project_root=...)`` to have been called for the
-    problem whose expression is being estimated.
+    Pass an expression after ``qsharp.init(project_root=...)`` or a program
+    traced once for all the profiles being compared.
     """
 
     return estimate(
-        QSharpApplication(entry_expr),
+        QSharpApplication(entry_expr) if isinstance(entry_expr, str) else entry_expr,
         make_architecture(qubit_name),
         isa_query=make_isa_query(qec_name, factory),
         max_error=max_error,
@@ -396,7 +413,7 @@ def estimate_table(
 
 
 def estimate_summary(
-    entry_expr: str,
+    entry_expr: str | TracedProgram,
     qubit_name: str,
     qec_name: str,
     max_error: float = DEFAULT_MAX_ERROR,
@@ -404,8 +421,7 @@ def estimate_summary(
 ) -> dict[str, Any]:
     """Estimate one (problem, qubit model, QEC, factory) combination.
 
-    Requires ``qsharp.init(project_root=...)`` to have been called for the
-    problem whose expression is being estimated.
+    A TracedProgram supplies the same execution for physical and logical counts.
     """
 
     table = estimate_table(entry_expr, qubit_name, qec_name, max_error, factory)
@@ -435,7 +451,7 @@ _GATE_COUNT_FIELDS = {
 }
 
 
-def _logical_counts(entry_expr: str) -> dict[str, Any]:
+def _logical_counts(entry_expr: str | TracedProgram) -> dict[str, Any]:
     """Recover logical gate counts, depth and width from the Q# trace.
 
     QRE v3 keeps these on the trace rather than the estimation result, so they
@@ -448,7 +464,7 @@ def _logical_counts(entry_expr: str) -> dict[str, Any]:
     counts["numQubits"] = None
 
     try:
-        trace = trace_from_entry_expr(entry_expr)
+        trace = trace_from_entry_expr(entry_expr) if isinstance(entry_expr, str) else entry_expr.trace
     except Exception:
         return counts
 
@@ -471,14 +487,14 @@ def _logical_counts(entry_expr: str) -> dict[str, Any]:
 def extract_summary(
     entry: EstimationTableEntry,
     table: EstimationTable | None = None,
-    entry_expr: str | None = None,
+    entry_expr: str | TracedProgram | None = None,
 ) -> dict[str, Any]:
     """Flatten one QRE v3 Pareto entry to the keys downstream consumers want.
 
     Args:
         entry: The representative point, normally from :func:`select_entry`.
         table: The full frontier, used to report how many points were explored.
-        entry_expr: Q# expression, used to recover logical counts from the trace.
+        entry_expr: Q# expression or already traced program for the logical counts.
 
     Keys (all may be None if unavailable):
         physicalQubits, runtime, logicalQubits, logicalDepth, tCount,

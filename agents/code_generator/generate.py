@@ -36,7 +36,7 @@ from estimator_config import (  # noqa: E402  must follow sys.path setup
     DEFAULT_QEC_SCHEME,
     DEFAULT_QUBIT_MODEL,
     QUBIT_MODELS,
-    _logical_counts,
+    TracedProgram,
     estimate_summary,
     iter_model_configs,
 )
@@ -372,9 +372,9 @@ Generate a compilable Q# `Main` operation implementing {algorithm} for this prob
     def compile_and_estimate(self, code: str, multi_profile: bool = False) -> Dict[str, Any]:
         """Compile generated Q# via qdk and run QRE v3 resource estimation.
 
-        When ``multi_profile`` is True, also sweeps the qubit profiles × QEC
-        schemes and returns ``pareto_table`` for comparison rendering. Runs on the
-        dedicated qsharp thread whichever thread calls it.
+        When ``multi_profile`` is True, compare the qubit profiles × QEC schemes
+        on the same execution as the default estimate. The trace stays on the
+        dedicated qsharp thread and belongs only to this compilation.
         """
         return _QSHARP_THREAD.submit(self._compile_and_estimate, code, multi_profile).result()
 
@@ -406,17 +406,18 @@ Generate a compilable Q# `Main` operation implementing {algorithm} for this prob
             result: Dict[str, Any] = {"compiled": True}
             result["entry_expression"] = entry
 
-            # Default-profile estimate (kept at top level for backwards compat).
+            # Tracing again can select a different branch of a randomized program.
+            program = None
             try:
+                program = TracedProgram.from_entry(entry)
                 summary = self._extract_estimate(
-                    estimate_summary(entry, DEFAULT_QUBIT_MODEL, DEFAULT_QEC_SCHEME)
+                    estimate_summary(program, DEFAULT_QUBIT_MODEL, DEFAULT_QEC_SCHEME)
                 )
                 result.update({
                     "physical_qubits": summary.get("physical_qubits"),
                     "runtime_ns": summary.get("runtime_ns"),
                     "logical_depth": summary.get("logical_depth"),
                     "logical_qubits": summary.get("logical_qubits"),
-                    "num_qubits": summary.get("num_qubits"),
                 })
             except Exception as e:  # noqa: BLE001
                 detail = str(e)
@@ -430,49 +431,40 @@ Generate a compilable Q# `Main` operation implementing {algorithm} for this prob
                     if multi_profile:
                         result["pareto_table"] = []
                     return result
-            if result.get("num_qubits") is None:
-                # The width must be known even when estimation fails, to tell a program
-                # that does quantum work from one that does not.
-                result["num_qubits"] = _logical_counts(entry).get("numQubits")
+                summary = {"error": detail[:200]}
 
+            # A hardware profile can be infeasible even when the trace has a known width.
+            result["num_qubits"] = program.trace.total_qubits if program is not None else None
             if multi_profile:
-                result["pareto_table"] = self._run_pareto_sweep(entry)
+                result["pareto_table"] = self._run_pareto_sweep(program, summary)
 
             return result
 
-    def _run_pareto_sweep(self, entry: str = "Main.Main()") -> list:
-        """Evaluate every (qubit, QEC) combination in QUBIT_MODELS.
+    def _run_pareto_sweep(
+        self, program: TracedProgram | None, default: Dict[str, Any]
+    ) -> list[Dict[str, Any]]:
+        """Reuse the default result in its matrix position, including on failure.
 
-        QRE v3 explores code distances and factories internally, so each
-        combination is its own call and per-config errors stay diagnosable.
+        If tracing failed, the same error applies to every profile. Otherwise
+        each remaining configuration gets its own QRE search.
         """
-        triples = list(iter_model_configs(self.PARETO_MODELS))
-
-        def _annotate(summary: Dict[str, Any], model: Any, qec: str, key: str) -> Dict[str, Any]:
-            summary = dict(summary)
-            summary.update({
+        pareto = []
+        for model, qec, key in iter_model_configs(self.PARETO_MODELS):
+            if program is None or (model.name, qec) == (DEFAULT_QUBIT_MODEL, DEFAULT_QEC_SCHEME):
+                summary = default
+            else:
+                try:
+                    summary = self._extract_estimate(estimate_summary(program, model.name, qec))
+                except Exception as e:  # noqa: BLE001  report each incompatible profile
+                    summary = {"error": str(e)[:200]}
+            pareto.append({
+                **summary,
                 "config": key,
                 "qubit_tech": model.name,
                 "qubit_label": model.label,
                 "qec_scheme": qec,
                 "family": model.family,
             })
-            return summary
-
-        pareto: list = []
-        for model, qec, key in triples:
-            try:
-                summary = self._extract_estimate(estimate_summary(entry, model.name, qec))
-                pareto.append(_annotate(summary, model, qec, key))
-            except Exception as e:  # noqa: BLE001  skip incompatible combos
-                pareto.append({
-                    "config": key,
-                    "qubit_tech": model.name,
-                    "qubit_label": model.label,
-                    "qec_scheme": qec,
-                    "family": model.family,
-                    "error": str(e)[:200],
-                })
         return pareto
 
     def generate_with_estimate(

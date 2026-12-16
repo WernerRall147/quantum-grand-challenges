@@ -185,6 +185,7 @@ MIN_QUBITS = {"QRNG": 1}
 DEFAULT_MIN_QUBITS = 2
 
 NO_QUANTUM_WORK = "The program compiled but uses"
+QUBIT_COLLISION = "Qdk.Qsc.Eval.QubitUniqueness"
 
 
 def no_quantum_work(num_qubits: int, algorithm: str) -> str:
@@ -418,7 +419,17 @@ Generate a compilable Q# `Main` operation implementing {algorithm} for this prob
                     "num_qubits": summary.get("num_qubits"),
                 })
             except Exception as e:  # noqa: BLE001
-                result["estimate_error"] = str(e)[:500]
+                detail = str(e)
+                result["estimate_error"] = detail[:500]
+                if QUBIT_COLLISION in detail.splitlines():
+                    # The invocation itself is invalid. Neither the width trace nor
+                    # another profile can run it. Keep the diagnostic code ahead
+                    # of the call stack, which can exceed the repair prompt limit.
+                    result["error_detail"] = f"{QUBIT_COLLISION}: {detail}"[:4000]
+                    result["num_qubits"] = None
+                    if multi_profile:
+                        result["pareto_table"] = []
+                    return result
             if result.get("num_qubits") is None:
                 # The width must be known even when estimation fails, to tell a program
                 # that does quantum work from one that does not.
@@ -470,7 +481,7 @@ Generate a compilable Q# `Main` operation implementing {algorithm} for this prob
         algorithm: str = "QPE",
         multi_profile: bool = False,
     ) -> Dict[str, Any]:
-        """Generate, compile, and retry with the compiler's own message on failure.
+        """Generate, compile, and retry with QDK's own message on program failures.
 
         One shot at generation was never going to be enough. Three consecutive runs of the
         same prompt produced an adjoint violation, a clean compile, and legacy `for (i in
@@ -487,6 +498,9 @@ Generate a compilable Q# `Main` operation implementing {algorithm} for this prob
         physical qubits and shown as the implementation. A program narrower than the
         algorithm needs is now treated like a compile failure: repaired with that message,
         and reported with quantum_work=False, and without an estimate, if it never changes.
+
+        QDK detects repeated qubits in an invocation only when tracing the compiled
+        program. Repair that program error, not an infeasible hardware configuration.
         """
         attempts: list[dict] = []
         code = ""
@@ -508,8 +522,13 @@ Generate a compilable Q# `Main` operation implementing {algorithm} for this prob
 
                 with span("codegen.compile_and_estimate") as _est_span:
                     est = self.compile_and_estimate(code, multi_profile=multi_profile)
+                    feedback = est.get("error_detail") or est.get("error") or ""
                     width = est.get("num_qubits")
-                    quantum_work = None if width is None or not est.get("compiled") else width >= min_qubits
+                    quantum_work: Optional[bool] = None
+                    if width is not None and est.get("compiled"):
+                        quantum_work = width >= min_qubits
+                        if not quantum_work:
+                            feedback = no_quantum_work(width, algorithm)
                     est["quantum_work"] = quantum_work
                     _est_span.set(
                         compiled=bool(est.get("compiled")),
@@ -525,15 +544,11 @@ Generate a compilable Q# `Main` operation implementing {algorithm} for this prob
                     if est.get("estimate_error"):
                         _est_span.set(estimate_error=est["estimate_error"][:200])
 
-                if quantum_work is False:
-                    feedback = no_quantum_work(width, algorithm)
-                else:
-                    feedback = est.get("error_detail") or est.get("error") or ""
                 attempts.append({"attempt": attempt, "compiled": bool(est.get("compiled")),
                                  "quantum_work": quantum_work,
-                                 "error": (est.get("error") or (feedback if quantum_work is False else ""))[:300]})
+                                 "error": (est.get("error") or feedback)[:300]})
                 _attempt_span.set(compiled=bool(est.get("compiled")), quantum_work=quantum_work)
-                if est.get("compiled") and quantum_work is not False:
+                if est.get("compiled") and not feedback:
                     break
 
         if est.get("quantum_work") is False:
@@ -569,6 +584,13 @@ Generate a compilable Q# `Main` operation implementing {algorithm} for this prob
         reference = self._load_reference(algorithm)
         if error.startswith(NO_QUANTUM_WORK):
             header, label = "This Q# compiled, but it does no quantum work. Rewrite it.", "PROBLEM"
+        elif error.startswith(QUBIT_COLLISION):
+            header = (
+                "This Q# compiled but failed during tracing. Use distinct qubits for all "
+                "controls and targets in each invocation. Check that no control also "
+                "appears in a target register or slice passed to a Controlled operation."
+            )
+            label = "Q# RUNTIME ERROR"
         else:
             header, label = "This Q# failed to compile. Fix it and return the corrected program.", "COMPILER ERROR"
         user_msg = f"""{header}

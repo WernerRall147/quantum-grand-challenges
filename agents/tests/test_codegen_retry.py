@@ -1,4 +1,4 @@
-"""Generation retries on a compile failure instead of publishing what it produced.
+"""Generation retries on a compile failure or a proven invalid qubit invocation.
 
 Three consecutive runs of the same prompt gave an adjoint violation, a clean compile, and
 legacy `for (i in ...)` parentheses. Whether the demo showed working code was luck. The
@@ -7,6 +7,7 @@ compiler already says what is wrong, so it is handed back rather than guessed at
 
 import sys
 from pathlib import Path
+from unittest.mock import Mock
 
 import pytest
 
@@ -43,21 +44,53 @@ class FakeGenerator(QSharpCodeGenerator):
         return dict(self.compile_results.pop(0))
 
 
+def _replay_qubit_collision(monkeypatch, *, correct_target):
+    """Exercise the real repair prompt, compiler and estimator with scripted model output."""
+    pytest.importorskip("qdk.qsharp")
+    source = """operation Main() : Result[] {
+    use qs = Qubit[2];
+    X(qs[0]);
+    Controlled Flip([qs[0]], qs[0]);
+    return MResetEachZ(qs);
+}
+operation Flip(q : Qubit) : Unit is Adj + Ctl {
+    X(q);
+}"""
+    reply = source.replace("Flip([qs[0]], qs[0])", "Flip([qs[0]], qs[1])") if correct_target else source
+    gen = QSharpCodeGenerator.__new__(QSharpCodeGenerator)
+    client = Mock()
+    repairs = client.chat.completions.create
+    repairs.return_value.choices = [Mock(message=Mock(content=reply))]
+    monkeypatch.setattr(gen, "generate", lambda *args: source)
+    monkeypatch.setattr(gen, "_client", lambda: client)
+    sweep = Mock(wraps=gen._run_pareto_sweep)
+    monkeypatch.setattr(gen, "_run_pareto_sweep", sweep)
+
+    out = gen.generate_with_estimate("Flip a target when the control is set", multi_profile=True)
+    return out["estimation"], repairs, sweep
+
+
 class TestItStopsWhenItWorks:
     def test_a_clean_compile_does_not_retry(self):
         gen = FakeGenerator([{"compiled": True, "physical_qubits": 67105}])
         out = gen.generate_with_estimate("femoco")
         assert out["estimation"]["attempt_count"] == 1
+        assert out["estimation"]["quantum_work"] is None
         assert gen.repairs == []
 
-    def test_a_failure_then_success_reports_two_attempts(self):
-        gen = FakeGenerator([
-            {"compiled": False, "error": PARSE_ERROR},
-            {"compiled": True, "physical_qubits": 67105},
-        ])
-        out = gen.generate_with_estimate("femoco")
-        assert out["estimation"]["compiled"] is True
-        assert out["estimation"]["attempt_count"] == 2
+    def test_a_qubit_collision_then_success_reports_two_attempts(self, monkeypatch):
+        est, repairs, sweep = _replay_qubit_collision(monkeypatch, correct_target=True)
+
+        assert est["attempt_count"] == 2
+        assert est["attempts"][0]["compiled"] is True
+        assert "qubits in invocation are not unique" in est["attempts"][0]["error"]
+        repairs.assert_called_once()
+        prompt = repairs.call_args.kwargs["messages"][-1]["content"]
+        assert "Qdk.Qsc.Eval.QubitUniqueness" in prompt
+        assert "failed to compile" not in prompt
+        assert est["compiled"] and est["quantum_work"] and est["physical_qubits"] > 0
+        sweep.assert_called_once()
+        assert est["pareto_table"] and all(row["physical_qubits"] > 0 for row in est["pareto_table"])
 
 
 class TestItHandsBackTheCompilerMessage:
@@ -65,9 +98,11 @@ class TestItHandsBackTheCompilerMessage:
         """Guessing at the rule is what the prompt already does; the error is specific."""
         gen = FakeGenerator([
             {"compiled": False, "error": PARSE_ERROR},
-            {"compiled": True},
+            {"compiled": True, "physical_qubits": 67105},
         ])
-        gen.generate_with_estimate("femoco")
+        out = gen.generate_with_estimate("femoco")
+        assert out["estimation"]["compiled"] is True
+        assert out["estimation"]["attempt_count"] == 2
         assert gen.repairs == [PARSE_ERROR]
 
     def test_each_retry_sees_the_latest_error(self):
@@ -83,15 +118,20 @@ class TestItHandsBackTheCompilerMessage:
 class TestItGivesUpHonestly:
     def test_exhausting_attempts_reports_failure_rather_than_raising(self):
         """A failed generation must degrade the answer, never break the request."""
-        gen = FakeGenerator([{"compiled": False, "error": PARSE_ERROR}] * MAX_GENERATION_ATTEMPTS)
+        gen = FakeGenerator([{"compiled": False, "error": PARSE_ERROR}] * (MAX_GENERATION_ATTEMPTS + 5))
         out = gen.generate_with_estimate("femoco")
         assert out["estimation"]["compiled"] is False
         assert out["estimation"]["attempt_count"] == MAX_GENERATION_ATTEMPTS
-
-    def test_the_budget_is_bounded(self):
-        gen = FakeGenerator([{"compiled": False, "error": PARSE_ERROR}] * (MAX_GENERATION_ATTEMPTS + 5))
-        gen.generate_with_estimate("femoco")
         assert len(gen.repairs) == MAX_GENERATION_ATTEMPTS - 1
+
+    def test_repeated_qubit_collisions_respect_the_budget(self, monkeypatch):
+        est, repairs, sweep = _replay_qubit_collision(monkeypatch, correct_target=False)
+
+        assert repairs.call_count == MAX_GENERATION_ATTEMPTS - 1
+        assert est["compiled"] is True and est["quantum_work"] is None
+        assert "qubits in invocation are not unique" in est["estimate_error"]
+        assert "physical_qubits" not in est and not est.get("pareto_table")
+        sweep.assert_not_called()
 
     def test_the_last_failing_source_is_still_returned(self):
         """The UI needs it to say what failed; it just must not present it as usable."""
@@ -159,10 +199,12 @@ class TestAProgramThatDoesNoQuantumWorkIsNotAccepted:
         assert "classical placeholder" in est["error"]
 
     def test_an_unknown_width_is_not_held_against_the_program(self):
-        gen = FakeGenerator([{"compiled": True, "physical_qubits": 67105}])
+        error = "no feasible configuration: the Pareto frontier is empty"
+        gen = FakeGenerator([{"compiled": True, "estimate_error": error}])
         out = gen.generate_with_estimate("femoco")
         assert out["estimation"]["attempt_count"] == 1
         assert out["estimation"]["quantum_work"] is None
+        assert out["estimation"]["estimate_error"] == error and gen.repairs == []
 
     def test_one_qubit_is_the_whole_of_a_random_number_generator(self):
         gen = FakeGenerator([{"compiled": True, "num_qubits": 1, "physical_qubits": 17}])

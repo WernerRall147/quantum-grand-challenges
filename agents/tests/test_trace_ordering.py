@@ -15,9 +15,15 @@ being checked is the ordering the production path actually takes.
 
 from __future__ import annotations
 
+import json
 import sys
 import time
+from contextlib import nullcontext
+from http.client import HTTPMessage
 from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import Mock
+from urllib.error import HTTPError
 
 import pytest
 
@@ -105,17 +111,8 @@ class _StubChatClient:
         self.chat = type("_Chat", (), {"completions": _StubCompletions(payload, delay)})()
 
 
-@pytest.fixture()
-def traced_evaluation(monkeypatch):
-    """Run the real evaluate() against stubs and return (result, trace)."""
+def _stub_evaluator(monkeypatch, model_json, *, verify_citations=False):
     from agents.orchestrator import evaluate as evaluate_module
-
-    model_json = (
-        '{"verdict": "QUANTUM_ADVANTAGE", "recommended_platform": "QUANTUM", '
-        '"advantage_class": "exponential", "recommended_algorithm": "QPE", '
-        '"explanation": "stub", "red_flags": [], "hpc_alternative": "", '
-        '"references": []}'
-    )
 
     evaluator = evaluate_module.QuantumEvaluator.__new__(evaluate_module.QuantumEvaluator)
     evaluator.kb = _StubKB()
@@ -125,7 +122,20 @@ def traced_evaluation(monkeypatch):
                         lambda: _StubChatClient(model_json), raising=False)
     monkeypatch.setattr(evaluator, "_get_deployment", lambda: "stub-deployment", raising=False)
     monkeypatch.setattr(evaluate_module, "USE_AGENT", False, raising=False)
-    monkeypatch.setattr(evaluate_module, "VERIFY_CITATIONS", False, raising=False)
+    monkeypatch.setattr(evaluate_module, "VERIFY_CITATIONS", verify_citations)
+    return evaluator
+
+
+@pytest.fixture()
+def traced_evaluation(monkeypatch):
+    """Run the real evaluate() against stubs and return (result, trace)."""
+    model_json = (
+        '{"verdict": "QUANTUM_ADVANTAGE", "recommended_platform": "QUANTUM", '
+        '"advantage_class": "exponential", "recommended_algorithm": "QPE", '
+        '"explanation": "stub", "red_flags": [], "hpc_alternative": "", '
+        '"references": []}'
+    )
+    evaluator = _stub_evaluator(monkeypatch, model_json)
 
     with start_trace("test") as _tr:
         result = evaluator.evaluate("Optimize a portfolio of 500 assets")
@@ -166,6 +176,36 @@ def test_trace_records_every_pipeline_step(traced_evaluation):
         assert _find(trace["spans"], expected) is not None, (
             f"no span for {expected!r}. Recorded: {names}"
         )
+
+
+@pytest.mark.parametrize("verify_in_evaluator", [True, False], ids=["evaluator", "scorer"])
+def test_live_recording_checks_each_citation_once(monkeypatch, tmp_path, verify_in_evaluator):
+    """A second request returning 200 must not erase the 404 behind a rejection."""
+    from agents.evaluations import score_narrative
+    from agents.orchestrator import citations, evaluate
+
+    url = "https://example.invalid/paper"
+    model_json = json.dumps({"references": ["No link", url]})
+    evaluator = _stub_evaluator(monkeypatch, model_json, verify_citations=verify_in_evaluator)
+    monkeypatch.setattr(evaluator, "_compute_cost_analysis", lambda **kwargs: {})
+    monkeypatch.setattr(evaluate, "QuantumEvaluator", lambda: evaluator)
+    monkeypatch.setattr(score_narrative, "RESPONSES_PATH", tmp_path / "responses.json")
+    request = Mock(side_effect=[
+        HTTPError(url, 404, "Not Found", HTTPMessage(), None),
+        nullcontext(SimpleNamespace(status=200)),
+    ])
+    monkeypatch.setattr(citations.urllib.request, "urlopen", request)
+
+    case = {"id": "demo", "problem": "Optimize a portfolio of 500 assets"}
+    with start_trace("record"):
+        score_narrative.collect_live([case], limit=None, only=None, refresh=True)
+        span_entry = _find(trace_payload()["spans"], "verify_citations")
+
+    assert span_entry["attributes"]["rejected"] == int(verify_in_evaluator)
+    record = score_narrative.load_recorded()["demo"]
+    assert [c["status"] for c in record["citation_checks"]] == ["no_target", "missing"]
+    assert score_narrative.score_record(record)["checks"]["citations"][0] == score_narrative.FAIL
+    request.assert_called_once()
 
 
 def test_router_decides_before_the_model_is_called(traced_evaluation):

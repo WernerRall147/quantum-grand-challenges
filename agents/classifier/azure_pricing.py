@@ -6,13 +6,15 @@ Two pricing surfaces:
      because quantum-provider economics are formula-driven (HQC, AQT, time)
      and the retail-prices API does not yet model them with the right shape.
 
-Cached locally with a 24h TTL to avoid hammering the API.
+Compute prices are cached locally for 24 hours per region and VM size.
 """
 
 from __future__ import annotations
 
 import json
+import logging
 import os
+import threading
 import time
 from pathlib import Path
 from typing import Any, Dict, List, Optional
@@ -24,9 +26,12 @@ except ImportError:  # pragma: no cover - stdlib always present
     urllib = None  # type: ignore
 
 
+logger = logging.getLogger(__name__)
+
 CACHE_DIR = Path(os.environ.get("QGC_PRICING_CACHE", str(Path.home() / ".cache" / "qgc")))
 CACHE_FILE = CACHE_DIR / "azure_pricing.json"
 CACHE_TTL_SECONDS = 24 * 3600
+_CACHE_LOCK = threading.Lock()
 
 RETAIL_PRICES_API = "https://prices.azure.com/api/retail/prices"
 
@@ -164,23 +169,48 @@ QUANTUM_HARDWARE_QUBITS: Dict[str, int] = {
 
 
 def _load_cache() -> Dict[str, Any]:
-    if not CACHE_FILE.exists():
-        return {}
+    """Return unexpired entries by region and SKU, preserving their original ages."""
     try:
         cache = json.loads(CACHE_FILE.read_text(encoding="utf-8"))
-    except (json.JSONDecodeError, OSError):
+    except FileNotFoundError:
         return {}
-    if time.time() - cache.get("fetched_at", 0) > CACHE_TTL_SECONDS:
+    except (ValueError, OSError) as exc:
+        logger.warning("Could not read the Azure pricing cache: %s", exc)
         return {}
-    return cache
+
+    if not isinstance(cache, dict) or not isinstance(cache.get("compute_rates"), dict):
+        logger.warning("Ignoring malformed Azure pricing cache")
+        return {}
+    # The old file-wide timestamp cannot tell us when any individual rate was fetched.
+    if "fetched_at" in cache:
+        return {}
+
+    now = time.time()
+    fresh: Dict[str, Dict[str, Any]] = {}
+    for region, rates in cache["compute_rates"].items():
+        if not isinstance(rates, dict):
+            logger.warning("Ignoring malformed Azure pricing cache for %s", region)
+            continue
+        for sku, entry in rates.items():
+            if not (
+                isinstance(entry, dict)
+                and isinstance(entry.get("fetched_at"), (int, float))
+                and isinstance(entry.get("rate"), dict)
+                and isinstance(entry["rate"].get("usd_per_hour"), (int, float))
+            ):
+                logger.warning("Ignoring malformed Azure price for %s in %s", sku, region)
+                continue
+            if 0 <= now - entry["fetched_at"] < CACHE_TTL_SECONDS:
+                fresh.setdefault(region, {})[sku] = entry
+    return fresh
 
 
 def _write_cache(payload: Dict[str, Any]) -> None:
     try:
         CACHE_DIR.mkdir(parents=True, exist_ok=True)
-        CACHE_FILE.write_text(json.dumps(payload, indent=2), encoding="utf-8")
-    except OSError:
-        pass  # caching is best-effort
+        CACHE_FILE.write_text(json.dumps({"compute_rates": payload}, indent=2), encoding="utf-8")
+    except OSError as exc:
+        logger.warning("Could not write the Azure pricing cache: %s", exc)
 
 
 def _fetch_retail_prices(filter_query: str, timeout: float = 8.0) -> List[Dict[str, Any]]:
@@ -209,18 +239,21 @@ def fetch_azure_compute_rates(
 ) -> Dict[str, Dict[str, Any]]:
     """Return {sku: {usd_per_hour, vcpus, family, source}} for the given SKUs.
 
-    Falls back to hardcoded constants on network failure or partial coverage.
+    Only missing or expired rates need a request. With use_cache=False, refresh
+    all requested rates. Fall back to static prices on failure or partial coverage.
     """
     skus = skus or [DEFAULT_HPC_SKU, DEFAULT_GPU_SKU, "Standard_HB120rs_v3", "Standard_ND96isr_H100_v5"]
 
-    if use_cache:
-        cached = _load_cache()
-        cached_rates = cached.get("compute_rates", {}).get(region, {})
-        if all(s in cached_rates for s in skus):
-            return {s: cached_rates[s] for s in skus}
+    with _CACHE_LOCK:
+        cached_rates = _load_cache().get(region, {}) if use_cache else {}
 
     out: Dict[str, Dict[str, Any]] = {}
-    for sku in skus:
+    updates: Dict[str, Any] = {}
+    for sku in dict.fromkeys(skus):
+        if sku in cached_rates:
+            out[sku] = cached_rates[sku]["rate"]
+            continue
+
         # Filter: ARM SKU + region + Pay-as-you-go (no reservation/spot)
         flt = (
             f"armSkuName eq '{sku}' and armRegionName eq '{region}' "
@@ -228,6 +261,7 @@ def fetch_azure_compute_rates(
             f"and contains(tolower(skuName), 'spot') eq false"
         )
         items = _fetch_retail_prices(flt)
+        fallback = _AZURE_COMPUTE_FALLBACK.get(sku, {})
         if items:
             # Pick the lowest hourly Linux on-demand entry
             linux_items = [
@@ -236,7 +270,6 @@ def fetch_azure_compute_rates(
                 and i.get("unitOfMeasure", "").startswith("1 Hour")
             ]
             chosen = min(linux_items or items, key=lambda i: i.get("retailPrice", 1e9))
-            fallback = _AZURE_COMPUTE_FALLBACK.get(sku, {})
             out[sku] = {
                 "usd_per_hour": float(chosen.get("retailPrice") or fallback.get("usd_per_hour") or 0.0),
                 "vcpus": fallback.get("vcpus"),
@@ -244,16 +277,18 @@ def fetch_azure_compute_rates(
                 "source": "azure_retail_prices_api",
                 "region": region,
             }
-        else:
-            fallback = _AZURE_COMPUTE_FALLBACK.get(sku)
-            if fallback:
-                out[sku] = {**fallback, "source": "static_fallback", "region": region}
+        elif fallback:
+            out[sku] = {**fallback, "source": "static_fallback", "region": region}
 
-    if out:
-        cached = _load_cache() or {"fetched_at": 0, "compute_rates": {}}
-        cached["fetched_at"] = time.time()
-        cached.setdefault("compute_rates", {}).setdefault(region, {}).update(out)
-        _write_cache(cached)
+        if sku in out:
+            updates[sku] = {"fetched_at": time.time(), "rate": out[sku]}
+
+    if updates:
+        # Merge with writes by other API threads without holding the lock over HTTP.
+        with _CACHE_LOCK:
+            cached = _load_cache()
+            cached.setdefault(region, {}).update(updates)
+            _write_cache(cached)
 
     return out
 

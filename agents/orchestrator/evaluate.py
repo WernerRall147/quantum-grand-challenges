@@ -140,7 +140,7 @@ class QuantumEvaluator:
         self.credential = DefaultAzureCredential()
         self.kb = QuantumKnowledgeBase()
         # Populated by evaluate(). Read by agents/evaluations/score_narrative.py,
-        # which needs the model's own JSON before the merge below overwrites it.
+        # which needs the model's own JSON and the checks behind the published references.
         self.last_diagnostics: Dict[str, Any] = {}
 
     def _get_chat_client(self):
@@ -440,9 +440,9 @@ Provide your evaluation as JSON following the output format specified in your in
         model_refs = llm_result.get("references", [])
         with span("8. verify_citations", enabled=VERIFY_CITATIONS) as _cite_span:
             if VERIFY_CITATIONS:
-                kept_refs, rejected_refs, _ = partition_references(model_refs)
+                kept_refs, rejected_refs, citation_checks = partition_references(model_refs)
             else:
-                kept_refs, rejected_refs = model_refs, []
+                kept_refs, rejected_refs, citation_checks = model_refs, [], None
             _cite_span.set(proposed=len(model_refs), kept=len(kept_refs),
                            rejected=len(rejected_refs))
 
@@ -482,6 +482,7 @@ Provide your evaluation as JSON following the output format specified in your in
             "model_used": model_used,
             "model_seconds": model_seconds,
             "used_agent": USE_AGENT,
+            "citation_checks": citation_checks,
         }
 
         return result

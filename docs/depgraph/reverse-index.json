@@ -78,6 +78,7 @@
   "agents/evaluations/score_narrative.py": [
     ".github/workflows/ci-cd.yml",
     "agents/tests/test_evaluator_smoke.py",
+    "agents/tests/test_trace_ordering.py",
     "tooling/reporting/build_solution_library.py"
   ],
   "agents/evaluations/verdict_evaluator.py": [
@@ -94,7 +95,8 @@
   "agents/orchestrator/citations.py": [
     "agents/evaluations/score_narrative.py",
     "agents/evaluations/verdict_evaluator.py",
-    "agents/orchestrator/evaluate.py"
+    "agents/orchestrator/evaluate.py",
+    "agents/tests/test_trace_ordering.py"
   ],
   "agents/orchestrator/evaluate.py": [
     "agents/api/main.py",

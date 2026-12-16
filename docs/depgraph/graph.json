@@ -6,7 +6,7 @@
     "python": 280,
     "qsharp": 58,
     "ts": 18,
-    "edges": 338,
+    "edges": 340,
     "roots": 336,
     "reachable": 383
   },
@@ -775,7 +775,15 @@
     ],
     [
       "agents/tests/test_trace_ordering.py",
+      "agents/evaluations/score_narrative.py"
+    ],
+    [
+      "agents/tests/test_trace_ordering.py",
       "agents/observability/trace.py"
+    ],
+    [
+      "agents/tests/test_trace_ordering.py",
+      "agents/orchestrator/citations.py"
     ],
     [
       "agents/tests/test_trace_ordering.py",

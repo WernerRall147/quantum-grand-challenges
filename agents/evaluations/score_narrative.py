@@ -29,7 +29,9 @@ applying it. But a rising dissent rate means the prompt has stopped landing, and
 until now nothing would have noticed.
 
 Modes:
-  (default)   Call the live evaluator and record every response.
+  (default)   Call the live evaluator and record its response and citation checks,
+              including checks for rejected sources. If the evaluator skipped
+              verification, the scorer checks the references itself.
   --offline   Re-score the recorded responses. This is what CI runs. It catches
               the case where the schema contract moves and the prompt is not
               updated to match, which is how F6 came to be demanded but never
@@ -311,9 +313,12 @@ def collect_live(cases: list[dict], limit: int | None, only: set[str] | None,
         print(f"  [{index}/{len(selected)}] {case['id']}", flush=True)
         try:
             evaluator.evaluate(case["problem"])
-            recorded[case["id"]] = dict(evaluator.last_diagnostics)
-            assessment = recorded[case["id"]].get("llm_assessment") or {}
-            recorded[case["id"]]["citation_checks"] = verify_citations(assessment.get("references"))
+            record = dict(evaluator.last_diagnostics)
+            # None means verification was disabled. An empty list is a completed check.
+            if record.get("citation_checks") is None:
+                assessment = record.get("llm_assessment") or {}
+                record["citation_checks"] = verify_citations(assessment.get("references"))
+            recorded[case["id"]] = record
         except Exception as exc:  # noqa: BLE001 - one bad case must not lose the rest
             print(f"      call failed: {type(exc).__name__}: {exc}")
             recorded[case["id"]] = {

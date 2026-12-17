@@ -15,11 +15,14 @@ from __future__ import annotations
 import difflib
 import json
 import re
+import shlex
+import shutil
 import sys
 from datetime import datetime
 from pathlib import Path
 
 import pytest
+import yaml
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 
@@ -208,6 +211,91 @@ def _generator():
     import generate_estimates
 
     return generate_estimates
+
+
+@pytest.fixture
+def sweep(tmp_path, monkeypatch):
+    """Run the generator against small real projects, never the checked-in outputs."""
+    generator = _generator()
+    root = tmp_path / "checkout"
+    projects = []
+    for problem in ("06_high_frequency_trading", "16_error_correction"):
+        source = dict(ESTIMATES)[problem].parent.parent
+        project = root / source.relative_to(REPO_ROOT)
+        shutil.copytree(source / "qsharp", project / "qsharp")
+        projects.append(project)
+
+    monkeypatch.chdir(root)
+    monkeypatch.setattr(generator, "REPO_ROOT", root)
+    monkeypatch.setattr(generator, "discover_all_problems", lambda: projects)
+    monkeypatch.setattr(generator, "ENTRY_POINTS", {p.name: generator.ENTRY_POINTS[p.name] for p in projects})
+    return generator, projects
+
+
+def test_nightly_upload_contains_the_fresh_sweep(sweep, tmp_path):
+    generator, projects = sweep
+    workflow = yaml.safe_load((REPO_ROOT / ".github/workflows/nightly.yml").read_text(encoding="utf-8"))
+    steps = workflow["jobs"]["estimation-sweep"]["steps"]
+    command = next(s["run"] for s in steps if "generate_estimates.py" in s.get("run", ""))
+    upload = next(
+        s["with"] for s in steps if s.get("uses", "").startswith("actions/upload-artifact@")
+        and s["with"].get("name") == "estimation-results"
+    )
+    args = shlex.split(command)
+    assert args[:3] == ["python", "tooling/generate_estimates.py", "--output-root"]
+    runner_temp = tmp_path / "runner temp"
+    flags = [arg.replace("$RUNNER_TEMP", str(runner_temp)) for arg in args[2:]]
+    assert Path(flags[1]).is_relative_to(runner_temp)
+    result = generator.main(flags)
+
+    bundle = Path(upload["path"].strip().replace("${{ runner.temp }}", str(runner_temp)))
+    assert bundle.is_relative_to(runner_temp)
+    circuits = [p.relative_to(Path.cwd()) / "circuits/estimate.json" for p in projects]
+    estimates = Path("website/data/resourceEstimates.json")
+    frontiers = Path("website/data/paretoFrontiers.json")
+    assert {p.relative_to(bundle) for p in bundle.rglob("*") if p.is_file()} == {
+        *circuits, estimates, frontiers,
+    }
+    assert result == 0 and upload["if-no-files-found"] == "error"
+    assert not estimates.exists() and not frontiers.exists()
+    site = json.loads((bundle / estimates).read_text(encoding="utf-8"))
+    curves = json.loads((bundle / frontiers).read_text(encoding="utf-8"))["problems"]
+    assert site.keys() == curves.keys() == generator.ENTRY_POINTS.keys()
+    for path in circuits:
+        record = json.loads((bundle / path).read_text(encoding="utf-8"))
+        name = path.parents[1].name
+        assert record["problem"] == name
+        assert record["physicalQubits"] == site[name]["physicalQubits"] > 0
+        assert curves[name]["points"] == record["paretoFrontier"]
+        assert record["entryExpr"] == site[name]["entryExpr"] == curves[name]["entryExpr"]
+        assert not path.exists(), "Nightly wrote to the checkout instead of the bundle"
+
+    assert generator.main(flags) == 1, "A previous bundle cannot be reused"
+
+
+def test_a_failed_sweep_preserves_the_previous_estimates(sweep, capsys):
+    generator, projects = sweep
+    old = [p / "circuits/estimate.json" for p in projects]
+    old.extend([generator.ESTIMATES_PATH, generator.FRONTIERS_PATH])
+    for path in old:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("previous run", encoding="utf-8")
+    (projects[-1] / "qsharp/src/Broken.qs").write_text("not a program", encoding="utf-8")
+
+    result = generator.main([])
+
+    assert "compile error" in capsys.readouterr().err
+    assert all(path.read_text(encoding="utf-8") == "previous run" for path in old)
+    assert result == 1
+
+
+def test_a_missing_project_cannot_count_as_a_complete_sweep(sweep, capsys):
+    generator, projects = sweep
+    missing = projects.pop()
+
+    assert generator.main([]) == 1
+    assert missing.name in capsys.readouterr().err
+    assert not generator.ESTIMATES_PATH.exists()
 
 
 def test_cultivation_scenario_carries_real_provenance():

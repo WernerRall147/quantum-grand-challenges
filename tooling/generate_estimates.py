@@ -3,7 +3,8 @@
 
 Saves estimate.json to each problem's circuits/ directory, and exports the
 Pareto frontiers to website/data/paretoFrontiers.json so the site can show the
-qubit-versus-runtime trade rather than a single point.
+qubit-versus-runtime trade rather than a single point. With ``--output-root``
+the same files go into a new directory, separate from the checkout.
 
 With ``--scenario cultivation`` it writes none of those. It estimates every problem
 again with QRE v3's model of magic state cultivation beside the round-based factory the
@@ -15,6 +16,7 @@ import argparse
 import json
 import re
 import sys
+from collections import Counter
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -25,6 +27,7 @@ from estimator_config import (
     DEFAULT_QUBIT_MODEL,
     ENTRY_POINTS,
     QUBIT_MODELS,
+    TracedProgram,
     _logical_counts,
     estimate_summary,
     estimate_table,
@@ -34,12 +37,13 @@ from estimator_config import (
     select_entry,
 )
 
-FRONTIERS_PATH = Path(__file__).resolve().parent.parent / "website" / "data" / "paretoFrontiers.json"
+REPO_ROOT = Path(__file__).resolve().parents[1]
+FRONTIERS_PATH = Path("website/data/paretoFrontiers.json")
 # Was hand-maintained and never regenerated, so it still described the VQE kernels
 # that #176 replaced with QPE: 18 logical qubits and 45 rotations for Hubbard where
 # every qubit model now reports 12 and 12. Logical counts are hardware-independent,
 # so no configuration explained the gap - the file simply measured deleted code.
-ESTIMATES_PATH = Path(__file__).resolve().parent.parent / "website" / "data" / "resourceEstimates.json"
+ESTIMATES_PATH = Path("website/data/resourceEstimates.json")
 
 _KERNEL_ENTRY_RE = re.compile(r"@EntryPoint\(\)\s*\n\s*operation\s+(\w+)")
 
@@ -230,8 +234,7 @@ def cultivation_scenario() -> int:
         if not (qsharp_dir / "qsharp.json").exists() or ep is None:
             continue
 
-        # Unlike the published run, any failure stops the scenario: a partial projection
-        # would read as a complete one.
+        # A partial projection would read as a complete one.
         qsharp.init(project_root=str(qsharp_dir))
         expr = ep.expr()
         toffolis = _logical_counts(expr).get("cczCount") or 0
@@ -627,7 +630,13 @@ def render_cultivation_markdown(data: dict) -> str:
 
 def _parse_args(argv: list[str] | None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument(
+    output = parser.add_mutually_exclusive_group()
+    output.add_argument(
+        "--output-root",
+        type=Path,
+        help="write the complete sweep under a new directory instead of updating the checkout",
+    )
+    output.add_argument(
         "--scenario",
         choices=("cultivation",),
         help=(
@@ -638,7 +647,7 @@ def _parse_args(argv: list[str] | None) -> argparse.Namespace:
     return parser.parse_args(argv)
 
 
-def main(argv: list[str] | None = None):
+def main(argv: list[str] | None = None) -> int:
     args = _parse_args(argv)
     if args.scenario == "cultivation":
         return cultivation_scenario()
@@ -646,44 +655,56 @@ def main(argv: list[str] | None = None):
     from qdk import qsharp
 
     problem_dirs = discover_all_problems()
+    counts = Counter(pd.name for pd in problem_dirs)
+    missing = ENTRY_POINTS.keys() - counts.keys()
+    unmapped = counts.keys() - ENTRY_POINTS.keys()
+    duplicates = [name for name, count in counts.items() if count > 1]
+    if not counts or missing or unmapped or duplicates:
+        print(
+            f"Expected one project per estimator entry point, found {len(problem_dirs)} projects. "
+            f"Missing: {sorted(missing)}; unmapped: {sorted(unmapped)}; duplicates: {duplicates}",
+            file=sys.stderr,
+        )
+        return 1
+
+    output_root = args.output_root or REPO_ROOT
+    if args.output_root is not None:
+        try:
+            output_root.mkdir(parents=True)
+        except FileExistsError:
+            print(f"Output root already exists: {output_root}. Choose a new directory.", file=sys.stderr)
+            return 1
 
     qdk_version = _qdk_version()
     commit = _git_commit()
-    ok = 0
-    fail = 0
+    estimates: dict[Path, dict] = {}
     frontiers: dict[str, dict] = {}
     site_estimates: dict[str, dict] = {}
 
     for pd in problem_dirs:
         qsharp_dir = pd / "qsharp"
-        circuits_dir = pd / "circuits"
-        circuits_dir.mkdir(exist_ok=True)
-
-        if not (qsharp_dir / "qsharp.json").exists():
-            continue
-
         name = pd.name
+
+        if not (qsharp_dir / "qsharp.json").is_file():
+            print(f"XX {name}: missing Q# project at {qsharp_dir}", file=sys.stderr)
+            continue
 
         try:
             qsharp.init(project_root=str(qsharp_dir))
-        except Exception as e:
-            print(f"XX {name}: compile error -- {str(e)[:100]}")
-            fail += 1
-            continue
-
-        ep = ENTRY_POINTS.get(name)
-        if ep is None:
-            print(f"-- {name}: no entry point mapped")
+        except (qsharp.QSharpError, OSError) as e:
+            print(f"XX {name}: compile error -- {str(e)[:100]}", file=sys.stderr)
             continue
 
         try:
+            expr = ENTRY_POINTS[name].expr()
+            program = TracedProgram.from_entry(expr)
             summary = {
                 "problem": name,
                 # Records which program was estimated: a Main.* expression, the toy
                 # instance compiled for fault tolerance (not a utility-scale version),
                 # and not the smaller HardwareKernel that Azure Quantum runs, so estimate
                 # figures and run histograms are not directly comparable.
-                "entryExpr": ep.expr(),
+                "entryExpr": expr,
                 "estimateTarget": "Main",
                 "hardwareKernelEntryPoint": kernel_entry_point(qsharp_dir),
                 "qubitModel": DEFAULT_QUBIT_MODEL,
@@ -700,79 +721,61 @@ def main(argv: list[str] | None = None):
                     ),
                     "dateUtc": datetime.now(timezone.utc).isoformat(),
                 },
-                **estimate_summary(ep.expr(), DEFAULT_QUBIT_MODEL, DEFAULT_QEC_SCHEME),
+                **estimate_summary(program, DEFAULT_QUBIT_MODEL, DEFAULT_QEC_SCHEME),
             }
 
-            out_path = circuits_dir / "estimate.json"
-            out_path.write_text(
-                json.dumps(summary, indent=2, default=str), encoding="utf-8"
+        except (qsharp.QSharpError, OSError, ValueError, RuntimeError) as e:
+            print(f"XX {name}: estimation error -- {str(e)[:150]}", file=sys.stderr)
+            continue
+
+        if not summary.get("paretoFrontier") or not summary.get("physicalQubits"):
+            print(f"XX {name}: missing Pareto frontier or physical qubit count", file=sys.stderr)
+            continue
+        estimates[pd] = summary
+        print(f"OK {name}: {summary['physicalQubits']} physical qubits, "
+              f"{summary.get('logicalQubits')} logical qubits, {summary.get('tCount')} T-gates")
+
+    failed = len(problem_dirs) - len(estimates)
+    if failed:
+        print(f"Incomplete sweep: {failed} failed. No estimates written.", file=sys.stderr)
+        return 1
+
+    # Never mix this run's results with checked-in files for failed projects.
+    for pd, summary in estimates.items():
+        path = output_root / pd.relative_to(REPO_ROOT) / "circuits/estimate.json"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(summary, indent=2, default=str), encoding="utf-8")
+
+        frontiers[pd.name] = {
+            "qubitModel": summary["qubitModel"],
+            "qecScheme": summary["qecScheme"],
+            "selected": "min-qubits",
+            "entryExpr": summary["entryExpr"],
+            "hardwareKernelEntryPoint": summary["hardwareKernelEntryPoint"],
+            "points": summary["paretoFrontier"],
+        }
+        # compare.tsx expects a flat map keyed by problem id.
+        site_estimates[pd.name] = {
+            key: summary.get(key) for key in (
+                "physicalQubits", "logicalQubits", "tCount", "rotationCount", "cczCount",
+                "tFactoryFraction", "runtime", "entryExpr", "qubitModel", "qecScheme",
             )
+        }
 
-            pq = summary.get("physicalQubits", "?")
-            lq = summary.get("logicalQubits", "?")
-            tc = summary.get("tCount", "?")
-            print(f"OK {name}: {pq} physical qubits, {lq} logical qubits, {tc} T-gates")
-            ok += 1
-
-            points = summary.get("paretoFrontier") or []
-            if points:
-                frontiers[name] = {
-                    "qubitModel": DEFAULT_QUBIT_MODEL,
-                    "qecScheme": DEFAULT_QEC_SCHEME,
-                    "selected": "min-qubits",
-                    "entryExpr": summary.get("entryExpr"),
-                    "hardwareKernelEntryPoint": summary.get("hardwareKernelEntryPoint"),
-                    "points": points,
-                }
-
-            # Flat map keyed by problem id: compare.tsx iterates Object.entries, so a
-            # wrapper object would render as a phantom row.
-            site_estimates[name] = {
-                "physicalQubits": summary.get("physicalQubits"),
-                "logicalQubits": summary.get("logicalQubits"),
-                "tCount": summary.get("tCount"),
-                "rotationCount": summary.get("rotationCount"),
-                # Toffoli-class gates; each consumes a CCZ magic state like a T gate does.
-                "cczCount": summary.get("cczCount"),
-                "tFactoryFraction": summary.get("tFactoryFraction"),
-                "runtime": summary.get("runtime"),
-                "entryExpr": summary.get("entryExpr"),
-                "qubitModel": DEFAULT_QUBIT_MODEL,
-                "qecScheme": DEFAULT_QEC_SCHEME,
-            }
-
-        except Exception as e:
-            err = str(e)[:150]
-            print(f"XX {name}: {err}")
-            fail += 1
-
-    if frontiers:
-        FRONTIERS_PATH.parent.mkdir(parents=True, exist_ok=True)
-        FRONTIERS_PATH.write_text(
-            json.dumps(
-                {
-                    "schema_version": "1.0",
-                    "generated_utc": datetime.now(timezone.utc)
-                    .isoformat()
-                    .replace("+00:00", "Z"),
-                    "maxError": 1e-3,
-                    "problems": frontiers,
-                },
-                indent=2,
-            ),
-            encoding="utf-8",
-        )
-        print(f"Frontiers for {len(frontiers)} problems -> {FRONTIERS_PATH.name}")
-
-    if site_estimates:
-        ESTIMATES_PATH.parent.mkdir(parents=True, exist_ok=True)
-        ESTIMATES_PATH.write_text(
-            json.dumps(site_estimates, indent=2, default=str), encoding="utf-8"
-        )
-        print(f"Estimates for {len(site_estimates)} problems -> {ESTIMATES_PATH.name}")
-
-    print(f"\nDone: {ok} estimates generated, {fail} failed")
+    frontier_data = {
+        "schema_version": "1.0",
+        "generated_utc": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
+        "maxError": DEFAULT_MAX_ERROR,
+        "problems": frontiers,
+    }
+    (output_root / FRONTIERS_PATH).parent.mkdir(parents=True, exist_ok=True)
+    (output_root / FRONTIERS_PATH).write_text(json.dumps(frontier_data, indent=2), encoding="utf-8")
+    (output_root / ESTIMATES_PATH).write_text(json.dumps(site_estimates, indent=2, default=str), encoding="utf-8")
+    print(f"Frontiers for {len(frontiers)} problems -> {FRONTIERS_PATH.name}")
+    print(f"Estimates for {len(site_estimates)} problems -> {ESTIMATES_PATH.name}")
+    print(f"\nDone: {len(estimates)} estimates generated, {failed} failed")
+    return 0
 
 
 if __name__ == "__main__":
-    sys.exit(main() or 0)
+    sys.exit(main())

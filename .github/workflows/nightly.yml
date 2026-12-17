@@ -32,16 +32,14 @@ jobs:
         run: pip install numpy scipy matplotlib pandas jsonschema pyyaml qdk==1.31.0
 
       - name: Run resource estimation sweep
-        run: python tooling/generate_estimates.py
+        run: python tooling/generate_estimates.py --output-root "$RUNNER_TEMP/estimation-results"
 
       - name: Upload estimation artifacts
         uses: actions/upload-artifact@v4
         with:
           name: estimation-results
-          path: |
-            tooling/estimator/output/nightly_summary.json
-            problems/*/estimates/*.json
-            problems/archived/*/estimates/*.json
+          path: ${{ runner.temp }}/estimation-results
+          if-no-files-found: error
           retention-days: 14
 
   # KPI + platform recommendations refresh

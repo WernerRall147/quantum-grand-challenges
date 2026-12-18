@@ -1,7 +1,8 @@
 # Tracing: how to see what the evaluator did
 
 Every call to `POST /api/evaluate` records what each step of the pipeline decided
-and returns it in the response under `trace`. Nothing needs to be enabled for
+and returns it in the complete response under `trace`. In [streaming mode](deploy-evaluator-api.md#progressive-evaluation),
+the early decision and the final assessment share one trace. Nothing needs to be enabled for
 that, and there is no portal round-trip: the trace for the request you just made
 comes back in the answer to that request.
 
@@ -240,7 +241,7 @@ the evidence for the claim the rest of the system is built on.
 
 Everything above starts at `POST /api/evaluate`. The part a person actually
 experiences - landing on the page, typing a problem, ticking *generate code*,
-then waiting twenty to fifty seconds - is not in it. Application Insights can
+then seeing the verdict while the assessment is still pending - is not in it. Application Insights can
 tell you a request took 31 seconds. It cannot tell you whether anyone waited.
 
 [Microsoft Clarity](https://clarity.microsoft.com/) covers that half: session
@@ -250,7 +251,7 @@ of the trace above - the two tools each know half of a story.
 
 ### What joins them
 
-Every evaluation sets `qgc_operation_id` as a Clarity custom tag, taken from
+Every completed evaluation with an operation ID sets `qgc_operation_id` as a Clarity custom tag, taken from
 `trace.operation_id` in the response. So the sequence is:
 
 1. Watch a session recording in Clarity.
@@ -271,13 +272,11 @@ request. Neither tool does that alone.
 | `qgc_code_requested` | the slow path, opted into |
 | `qgc_demo_mode` | **the blind spot this closes** |
 
-`qgc_demo_mode` is the one that earns its place. When the backend call fails the
-site renders a plausible DEMO MODE page, so a broken demo and a working one look
-the same from outside. The uptime probe checks the API; it has never checked what
-a browser rendered. This makes that countable.
-
-Events `qgc_evaluation_shown` and `qgc_demo_mode` are recorded too, so sessions
-can be filtered by what happened rather than only by what was set.
+Only a complete assessment triggers `qgc_evaluation_shown`. A failure before any
+decision triggers `qgc_demo_mode`. If the rest of the response fails after the
+verdict, the browser keeps the decision visible, marks the assessment incomplete
+and emits `qgc_evaluation_incomplete` with a `qgc_failure_kind` tag. The request
+latency bucket measures the complete trace, not time to the first decision.
 
 ### Turning it on and off
 

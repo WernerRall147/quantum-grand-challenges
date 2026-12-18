@@ -21,11 +21,41 @@ Built from the repo-root [`Dockerfile`](../Dockerfile). Includes:
 | Method | Path | Purpose |
 |--------|------|---------|
 | GET    | `/`                       | Health probe (returns `{"status":"ok"}`) |
-| POST   | `/api/evaluate`           | Full evaluation pipeline (Troyer + DiVincenzo + workspace guidance + auto code-gen) |
+| POST   | `/api/evaluate`           | Evaluation, with optional early verdict and optional code generation |
 | POST   | `/api/generate-code`      | Q# code generation + resource estimation |
 | POST   | `/api/generate-bicep`     | Bicep workspace template (HPC / AI_ML / QUANTUM) |
 | GET    | `/api/algorithms`         | List indexed quantum algorithms |
 | GET    | `/api/reference-problems` | List active + archived reference problems |
+
+## Progressive evaluation
+
+The default response is one JSON object. Set `stream: true` in the same request body
+to receive `application/x-ndjson` instead. `generate_code` is independent and still
+defaults to false. To see when each line arrives, use an unbuffered client:
+
+```bash
+curl -N -H 'Content-Type: application/json' \
+  -d '{"problem":"Optimize a portfolio of 500 assets","stream":true}' \
+  "$API_BASE/api/evaluate"
+```
+
+Each UTF-8 line is a JSON object. Transport chunks need not align with lines.
+
+| `type` | Payload |
+|---|---|
+| `verdict` | `data` holds only `verdict`, `recommended_platform`, `confidence` and `platform_reason`. |
+| `result` | `data` is the complete normal JSON response, including the same decision and the request trace. |
+| `error` | Terminal failure with a generic `detail`. It can occur before or after the verdict. |
+
+Invalid requests still receive an HTTP error before streaming. Once headers are sent,
+HTTP 200 alone does not imply completion. Require the `result` line. Do not treat
+an interrupted response or a conflicting result as a complete assessment.
+
+The website and API deploy independently. The browser accepts the previous API's
+ordinary JSON response without retrying. After rollout, check the public URL with
+the command above and verify the verdict arrives separately before the full result:
+an intermediary can buffer a valid stream. No model tokens or draft citations are
+streamed.
 
 ## Automated Deployment (GitHub Actions)
 

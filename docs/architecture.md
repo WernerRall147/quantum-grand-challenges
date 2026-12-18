@@ -24,13 +24,20 @@ The primary mission is now **optimizing the Evaluation Agent** to help users:
 
 ## Architecture Overview
 
+The [request flow](../website/pages/architecture.tsx) shows one evaluation in order:
+retrieve algorithm matches, decide and optionally send the verdict, build context,
+ask the model to explain it, record dissent, estimate reference costs and check citations.
+If code is requested, the API then runs the generator and adds a solution diagram and
+pricing when confidence meets the threshold. Both paths return the full assessment.
+The layers below are a component map, not parallel requests or an execution timeline.
+
 ```
 ┌─────────────────────────────────────────────────────────────────────┐
 │                        WEBSITE (Next.js)                           │
 │  ┌───────────────────────────────────────────────────────────────┐ │
 │  │  Chat Interface  "Describe your quantum problem"             │ │
-│  │  → Quantum vs HPC recommendation with confidence rating      │ │
-│  │  → Generated Q# code + resource estimate + HPC comparison    │ │
+│  │  → Verdict, platform, confidence and reason first             │ │
+│  │  → Assessment, references and any requested code next        │ │
 │  └───────────────────────────┬───────────────────────────────────┘ │
 └──────────────────────────────┼───────────────────────────────────────┘
                                │ API
@@ -39,16 +46,16 @@ The primary mission is now **optimizing the Evaluation Agent** to help users:
 │                                                                      │
 │  ┌────────────────────────────────────────────────────────────────┐ │
 │  │ DETERMINISTIC ROUTER   agents/classifier/platform_router.py     │ │
-│  │ Owns the verdict and the platform. Troyer filters F1-F6 are     │ │
-│  │ evaluated in code, so identical input returns identical output. │ │
+│  │ Owns the verdict and the platform. The Troyer filters use       │ │
+│  │ the problem text and the retrieved evidence.                   │ │
 │  │ The model cannot overrule it.                                   │ │
 │  └────────────────────────────┬───────────────────────────────────┘ │
 │                               │ routing decision + KB context        │
 │  ┌────────────────────────────▼───────────────────────────────────┐ │
 │  │ LANGUAGE MODEL   model-router (per-request model selection)     │ │
-│  │ Writes explanation, red flags, alternatives and references.     │ │
+│  │ Explains the decision and assesses hardware readiness.         │ │
 │  │ Disagreement with the router is recorded as model_dissent,      │ │
-│  │ never applied. Citations must resolve before they are published.│ │
+│  │ never applied. The API checks the proposed references.        │ │
 │  │                                                                 │ │
 │  │ Two interchangeable paths, selected by QGC_USE_AGENT:           │ │
 │  │   0  chat-completions       ~28s model time    << LIVE          │ │
@@ -69,13 +76,13 @@ The primary mission is now **optimizing the Evaluation Agent** to help users:
 │          failure, not rendered as output.                            │
 │    Bicep generated, then validated with `az bicep build`             │
 └──────────────────────────────┬───────────────────────────────────────┘
-                               │ MCP / Tools
+                               │ Search and local files
 ┌──────────────────────────────▼───────────────────────────────────────┐
 │                      KNOWLEDGE LAYER                                 │
 │                                                                      │
 │  ┌─────────────────┐  ┌─────────────────┐  ┌─────────────────┐     │
 │  │ SCIENTIFIC KB    │  │ ALGORITHM ZOO   │  │ REFERENCE CODE  │     │
-│  │ (repo files +    │  │ (Indexed from   │  │ (GitHub MCP +   │     │
+│  │ (repo files +    │  │ (Indexed from   │  │ (Local QDK +    │     │
 │  │  AI Search)      │  │  quantumalgo-   │  │  Q# samples)    │     │
 │  │                 │  │  rithmzoo.org)  │  │                 │     │
 │  │ • arxiv papers  │  │ • 47 algorithms │  │ • microsoft/qsharp│    │
@@ -122,7 +129,8 @@ rather than left to imply a system that did not exist.
 - **Owns**: the verdict and the recommended platform. These are the claims the tool stands behind.
 - **Method**: Troyer filters F1-F6 plus electronic-structure classification, evaluated in code.
 - **Why in code**: a stochastic verdict made identical inputs return different answers.
-- **Output**: platform, verdict, confidence, and the filter evidence behind them.
+- **Output**: platform, verdict, confidence, reason and supporting filter evidence. The
+  model cannot change the decision. A curated structural speedup can waive only F4.
 
 ### Language model - `agents/orchestrator/evaluate.py`
 - **Owns**: explanation, red flags, HPC/AI alternatives, references, similar problems,
@@ -131,22 +139,24 @@ rather than left to imply a system that did not exist.
   verdict and is taken from the match the router accepted
   (`published_advantage_class` in `agents/classifier/platform_router.py`).
 - **Model**: Foundry `model-router`, which selects a model per request.
-- **Contract**: `agents/orchestrator/output_schema.py` is the single definition of the
-  response shape. `agents/tests/test_evaluator_smoke.py` fails the build if the prompt
+- **Contract**: `agents/orchestrator/output_schema.py` defines the model's assessment,
+  not the public API response. `agents/tests/test_evaluator_smoke.py` fails if the prompt
   and the schema drift apart, which has happened twice.
+- **Hardware readiness**: the API passes on the model's DiVincenzo ratings and summary
+  when supplied. These are not hardware measurements or inputs to the router.
 - **Dissent**: if the model disagrees with the router it is recorded in `model_dissent`
   and reviewed. It never changes the result.
-- **Citations**: `agents/orchestrator/citations.py` resolves every reference before
-  publication. Both paths fabricate a source roughly 1 time in 22, and the agent path's
-  Learn MCP tool did not prevent it, so verification happens at the source rather than
-  being delegated to a tool.
+- **Citations**: `agents/orchestrator/citations.py` checks addressable references.
+  HTTP 404 and 410 remove a citation. A blocked request or timeout proves neither
+  existence nor absence, so a retained reference is not necessarily verified.
 - **Latency**: `model_seconds` is recorded on every evaluation.
 
 ### Q# generator and estimator - `agents/code_generator/`
 - **Role**: generates Q#, compiles it, runs resource estimation.
-- **Tools**: `qsharp` Python package, Azure Quantum Resource Estimator.
-- **Pipeline**: pick the exemplar for the algorithm family → generate → compile → repair
-  (up to three attempts) → estimate on four hardware profiles.
+- **Tools**: `qdk.qsharp` for compilation and `qdk.qre` for resource estimation.
+- **Pipeline**: pick an exemplar, generate, compile and trace. The bounded repair loop
+  covers compile errors, reused qubits and classical placeholders. Hardware profiles
+  compare [one execution per compilation](adr/0006-generated-program-traces.md).
 - **Exemplars**: `agents/code_generator/exemplars/` holds complete QPE and Shor programs,
   checked against exact results by `agents/tests/test_codegen_exemplars.py`. The evaluator
   names algorithms in prose, so the family is read from the text; an exact-key lookup had
@@ -269,41 +279,13 @@ consumes - we did not author an MCP server.
 
 ## Output Format
 
-For each user-submitted problem, the system produces:
+`POST /api/evaluate` returns the [public response model](../agents/api/main.py)
+as JSON by default. The website opts into [progressive delivery](adr/0008-progressive-verdict.md)
+to show the router's decision without waiting for the explanation. The same request
+then returns the full public response, including `divincenzo_assessment`, `cost_analysis`,
+`references`, `model_dissent`, `trace` and any requested code.
 
-```json
-{
-  "problem_summary": "...",
-  "verdict": "QUANTUM_ADVANTAGE" | "HPC_PREFERRED" | "AI_ML_PREFERRED" | "INCONCLUSIVE",
-  "confidence": 0.0-1.0,
-  "advantage_class": "exponential" | "superpolynomial" | "quadratic" | "none",
-  "troyer_filters": {
-    "F1_proven_speedup": true/false,
-    "F2_io_survives": true/false,
-    "F3_qec_survives": true/false,
-    "F4_naturally_quantum": true/false,
-    "F5_crossover_feasible": true/false,
-    "F6_state_preparation": true/false
-  },
-  "red_flags": ["..."],
-  "quantum_estimate": {
-    "algorithm": "QPE / Shor / Grover / ...",
-    "logical_qubits": N,
-    "physical_qubits": N,
-    "t_gates": N,
-    "runtime_estimate": "..."
-  },
-  "hpc_comparison": {
-    "best_azure_option": "ND96amsr_A100_v4",
-    "estimated_runtime": "...",
-    "estimated_cost": "$X",
-    "classical_algorithm": "..."
-  },
-  "generated_qsharp": "// Q# code...",
-  "references": ["arxiv:2301.12345", "..."],
-  "similar_problems": ["09_factorization", "..."]
-}
-```
+See the [wire format and rollout checks](deploy-evaluator-api.md#progressive-evaluation).
 
 ## Technology Stack
 
@@ -343,7 +325,7 @@ For each user-submitted problem, the system produces:
 
 ## Observability
 
-Every `POST /api/evaluate` returns a `trace`: each pipeline step, in order, with
+Every complete evaluation returns a `trace`: each pipeline step, in order, with
 what it decided. It needs no configuration and no portal round-trip, and it exists
 to make the ordering claim above checkable rather than asserted - `route_platform()`
 closes before the model span opens, or the trace says otherwise.
@@ -450,7 +432,7 @@ quantum-grand-challenges/
 **Focus: Optimize the agent to guide users to the right Azure workspace**
 - [ ] Integrate Troyer cost model (Part 6, published 2026-04-28: runtime times an amortized cost per module-hour) into evaluation pipeline
 - [ ] Add Error Correction Zoo references for QEC strategy recommendations
-- [ ] Add DiVincenzo criteria assessment to quantum recommendations
+- [x] Show the model's DiVincenzo assessment when available, separately from the verdict
 - [ ] Enhance workspace recommendation engine:
   - Quantum → Azure Quantum workspace setup guidance + resource estimates
   - AI/ML → Azure AI Foundry project setup + model selection guidance

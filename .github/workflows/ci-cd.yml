@@ -30,6 +30,9 @@ jobs:
       - name: Type-check website
         run: npx tsc --noEmit -p .
         working-directory: website
+      - name: Check progressive evaluator responses
+        run: node --test scripts/evaluator-request.test.mjs
+        working-directory: website
 
   build-and-test:
     runs-on: ${{ fromJSON((github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository && '"ubuntu-latest"') || vars.CI_RUNNER || '"ubuntu-latest"') }}

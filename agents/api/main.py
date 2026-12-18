@@ -11,10 +11,13 @@ import json
 import logging
 import os
 import sys
+from collections.abc import AsyncIterator
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException
+from fastapi.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
 # Add project root to path
@@ -57,6 +60,7 @@ app.add_middleware(
 class EvaluateRequest(BaseModel):
     problem: str = Field(max_length=MAX_PROBLEM_CHARS)
     generate_code: bool = False
+    stream: bool = Field(default=False, description="Return the routing decision, then the full result as NDJSON.")
 
 
 class EvaluateResponse(BaseModel):
@@ -161,102 +165,127 @@ def health():
     }
 
 
-@app.post("/api/evaluate", response_model=EvaluateResponse)
+@app.post(
+    "/api/evaluate",
+    response_model=EvaluateResponse,
+    responses={200: {"content": {"application/x-ndjson": {"schema": {"type": "string"}}}}},
+)
 def evaluate(request: EvaluateRequest):
     if not request.problem.strip():
         raise HTTPException(status_code=400, detail="Problem description is required")
 
+    if request.stream:
+        return StreamingResponse(
+            _stream_evaluation(request),
+            media_type="application/x-ndjson",
+            headers={"Cache-Control": "no-store, no-transform", "X-Accel-Buffering": "no"},
+        )
+
     try:
-        with start_trace("POST /api/evaluate") as tr:
-            evaluator = get_evaluator()
-            result = evaluator.evaluate(request.problem.strip())
-            if request.generate_code:
-                verdict = result.get("verdict", "").upper()
-                platform = result.get("recommended_platform", "").upper()
-                # Quantum verdicts → generate Q# code
-                if verdict == "QUANTUM_ADVANTAGE" or platform == "QUANTUM":
-                    try:
-                        with span("9. generate Q# + resource estimate"):
-                            codegen = get_codegen()
-                            code_out = codegen.generate_with_estimate(
-                                request.problem.strip(),
-                                algorithm=result.get("recommended_algorithm", "QPE"),
-                                multi_profile=True,
-                            )
-                            result["qsharp_code"] = code_out.get("qsharp_code", "")
-                            estimation = code_out.get("estimation", {})
-                            result["estimation"] = estimation
-                            result["resource_estimate_pareto"] = estimation.get("pareto_table", [])
-                    except Exception:  # noqa: BLE001
-                        logger.exception("Q# generation failed")
-                        result["qsharp_code"] = ""
-                        result["estimation"] = {"error": "Q# generation failed"}
-                        result["resource_estimate_pareto"] = []
-                # Non-quantum verdicts → generate Bicep workspace template
-                elif platform in ("HPC", "AI_ML"):
-                    try:
-                        with span("9. generate Bicep workspace", platform=platform) as _bicep_span:
-                            bicepgen = get_bicepgen()
-                            bicep_out = bicepgen.generate_with_validation(
-                                request.problem.strip(), platform=platform,
-                            )
-                            result["bicep_template"] = bicep_out.get("bicep_template", "")
-                            result["bicep_validation"] = bicep_out.get("validation", {})
-                            result["bicep_deploy_commands"] = bicep_out.get("deploy_commands", "")
-                            result["bicep_post_deploy_note"] = bicep_out.get("post_deploy_note", "")
-                            _bicep_span.set(
-                                chars=len(result["bicep_template"]),
-                                valid=bool((result["bicep_validation"] or {}).get("valid")),
-                            )
-                    except Exception:  # noqa: BLE001
-                        logger.exception("Bicep generation failed")
-                        result["bicep_template"] = ""
-                        result["bicep_validation"] = {"error": "Bicep generation failed"}
-
-                # Final steps after code-gen: draw the solution architecture and
-                # guesstimate the run cost. Gated on confidence ("high probability").
-                try:
-                    confidence = float(result.get("confidence") or 0.0)
-                    min_conf = float(os.environ.get("QGC_ARCH_MIN_CONFIDENCE", "0.6"))
-                    if confidence >= min_conf:
-                        with span("10. architecture + pricing", confidence=confidence):
-                            from agents.code_generator.architecture import build_architecture
-                            from agents.classifier.cost_model import price_solution
-                            is_quantum = verdict == "QUANTUM_ADVANTAGE" or platform in ("QUANTUM", "HYBRID")
-                            resolved_platform = platform or ("QUANTUM" if is_quantum else "AI_ML")
-                            q_target = (result.get("cost_analysis") or {}).get("recommended_quantum_target") if is_quantum else None
-                            estimation = result.get("estimation") or {}
-                            arch = build_architecture(
-                                platform=resolved_platform,
-                                algorithm=result.get("recommended_algorithm", ""),
-                                estimation=estimation,
-                                quantum_target=q_target,
-                                confidence=confidence,
-                            )
-                            result["architecture"] = arch
-                            result["architecture_diagram"] = arch.get("mermaid", "")
-                            result["solution_pricing"] = price_solution(
-                                platform=resolved_platform,
-                                algorithm=result.get("recommended_algorithm", ""),
-                                estimation=estimation,
-                                quantum_target=q_target,
-                            )
-                except Exception:  # noqa: BLE001
-                    logger.exception("Architecture and pricing generation failed")
-                    result.setdefault("architecture", {})
-                    result.setdefault("architecture_diagram", "")
-                    result.setdefault(
-                        "solution_pricing",
-                        {"error": "Architecture and pricing generation failed"},
-                    )
-
-            result["trace"] = _public_trace_payload()
-
-        return EvaluateResponse(**{k: result.get(k, EvaluateResponse.model_fields[k].default)
-                                   for k in EvaluateResponse.model_fields})
+        with start_trace("POST /api/evaluate"):
+            result = get_evaluator().evaluate(request.problem.strip())
+            return _final_response(request, result)
     except Exception as exc:
         logger.exception("Evaluation failed")
         raise HTTPException(status_code=500, detail="Evaluation failed") from exc
+
+
+async def _stream_evaluation(request: EvaluateRequest) -> AsyncIterator[str]:
+    # Keep the trace in one async context across the yield. Only blocking work
+    # runs in the thread pool, which propagates that context to each worker.
+    try:
+        with start_trace("POST /api/evaluate"):
+            evaluator = await run_in_threadpool(get_evaluator)
+            routed = await run_in_threadpool(evaluator.route_problem, request.problem.strip())
+            yield json.dumps({"type": "verdict", "data": routed.verdict_fields()}) + "\n"
+            result = await run_in_threadpool(evaluator.complete_evaluation, routed)
+            response = await run_in_threadpool(_final_response, request, result)
+        yield json.dumps({"type": "result", "data": response.model_dump(mode="json")}, allow_nan=False) + "\n"
+    except Exception:
+        # Headers have already been sent. Never put an internal exception on the wire.
+        logger.exception("Streaming evaluation failed")
+        yield '{"type":"error","detail":"Evaluation failed"}\n'
+
+
+def _final_response(request: EvaluateRequest, result: dict) -> EvaluateResponse:
+    if request.generate_code:
+        verdict = result.get("verdict", "").upper()
+        platform = result.get("recommended_platform", "").upper()
+        if verdict == "QUANTUM_ADVANTAGE" or platform == "QUANTUM":
+            try:
+                with span("9. generate Q# + resource estimate"):
+                    codegen = get_codegen()
+                    code_out = codegen.generate_with_estimate(
+                        request.problem.strip(),
+                        algorithm=result.get("recommended_algorithm", "QPE"),
+                        multi_profile=True,
+                    )
+                    result["qsharp_code"] = code_out.get("qsharp_code", "")
+                    estimation = code_out.get("estimation", {})
+                    result["estimation"] = estimation
+                    result["resource_estimate_pareto"] = estimation.get("pareto_table", [])
+            except Exception:  # noqa: BLE001
+                logger.exception("Q# generation failed")
+                result["qsharp_code"] = ""
+                result["estimation"] = {"error": "Q# generation failed"}
+                result["resource_estimate_pareto"] = []
+        elif platform in ("HPC", "AI_ML"):
+            try:
+                with span("9. generate Bicep workspace", platform=platform) as _bicep_span:
+                    bicepgen = get_bicepgen()
+                    bicep_out = bicepgen.generate_with_validation(
+                        request.problem.strip(), platform=platform,
+                    )
+                    result["bicep_template"] = bicep_out.get("bicep_template", "")
+                    result["bicep_validation"] = bicep_out.get("validation", {})
+                    result["bicep_deploy_commands"] = bicep_out.get("deploy_commands", "")
+                    result["bicep_post_deploy_note"] = bicep_out.get("post_deploy_note", "")
+                    _bicep_span.set(
+                        chars=len(result["bicep_template"]),
+                        valid=bool((result["bicep_validation"] or {}).get("valid")),
+                    )
+            except Exception:  # noqa: BLE001
+                logger.exception("Bicep generation failed")
+                result["bicep_template"] = ""
+                result["bicep_validation"] = {"error": "Bicep generation failed"}
+
+        try:
+            confidence = float(result.get("confidence") or 0.0)
+            min_conf = float(os.environ.get("QGC_ARCH_MIN_CONFIDENCE", "0.6"))
+            if confidence >= min_conf:
+                with span("10. architecture + pricing", confidence=confidence):
+                    from agents.code_generator.architecture import build_architecture
+                    from agents.classifier.cost_model import price_solution
+                    is_quantum = verdict == "QUANTUM_ADVANTAGE" or platform in ("QUANTUM", "HYBRID")
+                    resolved_platform = platform or ("QUANTUM" if is_quantum else "AI_ML")
+                    q_target = (result.get("cost_analysis") or {}).get("recommended_quantum_target") if is_quantum else None
+                    estimation = result.get("estimation") or {}
+                    arch = build_architecture(
+                        platform=resolved_platform,
+                        algorithm=result.get("recommended_algorithm", ""),
+                        estimation=estimation,
+                        quantum_target=q_target,
+                        confidence=confidence,
+                    )
+                    result["architecture"] = arch
+                    result["architecture_diagram"] = arch.get("mermaid", "")
+                    result["solution_pricing"] = price_solution(
+                        platform=resolved_platform,
+                        algorithm=result.get("recommended_algorithm", ""),
+                        estimation=estimation,
+                        quantum_target=q_target,
+                    )
+        except Exception:  # noqa: BLE001
+            logger.exception("Architecture and pricing generation failed")
+            result.setdefault("architecture", {})
+            result.setdefault("architecture_diagram", "")
+            result.setdefault(
+                "solution_pricing",
+                {"error": "Architecture and pricing generation failed"},
+            )
+
+    result["trace"] = _public_trace_payload()
+    return EvaluateResponse.model_validate(result)
 
 
 @app.post("/api/generate-code")

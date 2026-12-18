@@ -132,7 +132,14 @@ interface EvaluationResult extends EvaluationResponse {
     caveat?: string;
   };
   bicep_template?: string;
-  bicep_validation?: { validated?: boolean; error?: string; skipped?: boolean; reason?: string };
+  bicep_validation?: {
+    validated?: boolean;
+    resource_count?: number;
+    error?: string;
+    error_summary?: string;
+    skipped?: boolean;
+    reason?: string;
+  };
   bicep_deploy_commands?: string;
   bicep_post_deploy_note?: string;
   architecture?: {
@@ -425,6 +432,11 @@ export default function EvaluatePage() {
     attempt_count?: number;
   };
   const codeUsable = !!result?.qsharp_code && codegen.compiled !== false && codegen.quantum_work !== false;
+  const bicep = result?.bicep_validation;
+  const bicepError = bicep?.error_summary || bicep?.error;
+  const resourceCount = bicep?.resource_count ?? 0;
+  const bicepValidated = bicep?.validated === true && !bicep.skipped && !bicepError &&
+    Number.isInteger(resourceCount) && resourceCount > 0;
 
   return (
     <>
@@ -853,37 +865,31 @@ export default function EvaluatePage() {
                 <h3 style={{ marginTop: 0, color: '#e2e8f0' }}>
                   🏗️ Generated Azure Workspace Bicep Template
                 </h3>
-                <p style={{ color: '#94a3b8', fontSize: '0.85rem', margin: '0 0 0.75rem' }}>
-                  Ready-to-deploy Azure infrastructure for your {result.recommended_platform?.replace(/_/g, ' ')} workload.
-                </p>
+                {bicepValidated ? (
+                  <p style={{ color: '#86efac', fontSize: '0.9rem', margin: '0 0 0.75rem' }}>
+                    Bicep syntax validated. Review the resources, permissions and costs before deploying.
+                  </p>
+                ) : (
+                  <p role="alert" style={{ color: '#fecaca', fontSize: '0.9rem', margin: '0 0 0.75rem', overflowWrap: 'anywhere' }}>
+                    <strong>Draft only. Do not deploy.</strong>{' '}
+                    {bicep?.skipped
+                      ? `Validation skipped: ${bicep.reason || 'Bicep validation unavailable.'}`
+                      : bicepError?.split('\n', 1)[0].slice(0, 400) || 'No validated workspace resources were confirmed.'}
+                  </p>
+                )}
                 <pre style={{ margin: 0, color: '#7dd3fc', fontSize: '0.82rem', overflow: 'auto', maxHeight: '400px', lineHeight: 1.5, padding: '0.75rem', background: '#020617', borderRadius: '6px' }}>
                   {result.bicep_template}
                 </pre>
-                {result.bicep_validation?.validated === true && (
-                  <div style={{ marginTop: '0.5rem', padding: '0.4rem 0.8rem', background: '#064e3b', borderRadius: '6px', color: '#6ee7b7', fontSize: '0.85rem' }}>
-                    ✅ Bicep syntax validated
-                  </div>
-                )}
-                {result.bicep_validation?.error && (
-                  <div style={{ marginTop: '0.5rem', padding: '0.4rem 0.8rem', background: '#7f1d1d', borderRadius: '6px', color: '#fca5a5', fontSize: '0.85rem' }}>
-                    ⚠️ Validation issue: {result.bicep_validation.error.slice(0, 200)}
-                  </div>
-                )}
-                {result.bicep_validation?.skipped && (
-                  <div style={{ marginTop: '0.5rem', padding: '0.4rem 0.8rem', background: '#1e293b', borderRadius: '6px', color: '#94a3b8', fontSize: '0.8rem' }}>
-                    ℹ️ Validation skipped: {result.bicep_validation.reason}
-                  </div>
-                )}
-                {result.bicep_deploy_commands && (
+                {bicepValidated && result.bicep_deploy_commands && (
                   <details style={{ marginTop: '0.75rem' }}>
                     <summary style={{ color: '#cbd5e1', cursor: 'pointer', fontSize: '0.9rem' }}>Deploy commands</summary>
-                    <pre style={{ margin: '0.5rem 0 0', color: '#fbbf24', fontSize: '0.8rem', padding: '0.5rem', background: '#020617', borderRadius: '6px' }}>
+                    <pre style={{ margin: '0.5rem 0 0', color: '#fbbf24', fontSize: '0.8rem', padding: '0.5rem', background: '#020617', borderRadius: '6px', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
                       {result.bicep_deploy_commands}
                     </pre>
                   </details>
                 )}
-                {result.bicep_post_deploy_note && (
-                  <p style={{ marginTop: '0.5rem', color: '#94a3b8', fontSize: '0.82rem', fontStyle: 'italic' }}>
+                {bicepValidated && result.bicep_post_deploy_note && (
+                  <p style={{ marginTop: '0.5rem', color: '#94a3b8', fontSize: '0.82rem', fontStyle: 'italic', overflowWrap: 'anywhere' }}>
                     💡 {result.bicep_post_deploy_note}
                   </p>
                 )}

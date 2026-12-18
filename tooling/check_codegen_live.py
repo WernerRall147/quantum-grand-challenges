@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Ask the live evaluator for Q# and check what comes back, as a user would see it.
+"""Ask the live evaluator for Q# or a Bicep workspace and check what comes back.
 
 Why this exists: nothing watched code generation in production. The uptime probe posts a
 problem without asking for code, the demo smoke test stopped failing on code generation
@@ -13,6 +13,7 @@ working when a secret expires. Exit code 1 if any prompt fails.
 
     python tooling/check_codegen_live.py
     python tooling/check_codegen_live.py --base http://localhost:8000
+    python tooling/check_codegen_live.py --bicep
 """
 
 from __future__ import annotations
@@ -20,6 +21,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import sys
 import time
 import urllib.error
@@ -74,11 +76,49 @@ def call(base: str, problem: str, timeout: float) -> tuple[int, dict, float]:
         return 0, {"error": f"{type(e).__name__}: {e}"}, time.time() - started
 
 
+def check_bicep(base: str, timeout: float) -> int:
+    problem = "Train a neural network on 10 million images for medical diagnosis"
+    status, body, seconds = call(base, problem, timeout)
+    if status == 0:
+        print(f"Bicep request failed: {body['error']}")
+        return 1
+    if status != 200 or not isinstance(body, dict):
+        print(f"Bicep generation failed: expected an evaluation object, HTTP {status}")
+        return 1
+    platform = body.get("recommended_platform")
+    if platform not in ("AI_ML", "HPC"):
+        print(f"Expected AI_ML or HPC to exercise Bicep generation, got {platform!r}")
+        return 1
+
+    template = body.get("bicep_template")
+    validation = body.get("bicep_validation")
+    if not isinstance(validation, dict):
+        print("Missing Bicep validation result")
+        return 1
+    error = validation.get("error_summary") or validation.get("error")
+    if validation.get("validated") is not True or validation.get("skipped") or error:
+        reason = error or validation.get("reason") or "no successful validation"
+        print(f"Bicep did not validate: {' '.join(str(reason).splitlines())[:400]}")
+        return 1
+    count = validation.get("resource_count")
+    if not isinstance(template, str) or not re.search(r"(?m)^[ \t]*resource[ \t]+\w+", template):
+        print("No resource declaration in the returned Bicep source")
+        return 1
+    if type(count) is not int or count < 1:
+        print("No confirmed resources in the compiled ARM template")
+        return 1
+    print(f"Bicep generation OK - platform {platform}, {count} compiled resources, {seconds:.1f}s")
+    return 0
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--base", default=os.environ.get("CODEGEN_CHECK_API_BASE") or DEFAULT_BASE)
     ap.add_argument("--timeout", type=float, default=300)
+    ap.add_argument("--bicep", action="store_true", help="Check a Bicep workspace instead of the Q# prompts")
     args = ap.parse_args()
+    if args.bicep:
+        return check_bicep(args.base, args.timeout)
 
     rows, failures = [], 0
     for family, problem in PROMPTS:

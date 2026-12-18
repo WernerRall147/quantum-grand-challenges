@@ -175,6 +175,8 @@ rather than left to imply a system that did not exist.
 
 ### Bicep generator - `agents/code_generator/`
 - **Role**: for HPC and AI/ML verdicts, emits the Azure workspace template to provision instead.
+- **Validation**: a compiler diagnostic can trigger one repair. Only a successful build
+  with resources to deploy unlocks deployment instructions. See [ADR-0009](adr/0009-validated-bicep-workspaces.md).
 
 ### Foundry agent - `quantum-advantage-orchestrator`
 - **Status**: provisioned and schema-bound, **not in the live request path**.

@@ -80,6 +80,7 @@ check('window.clarity is callable', clarityDefined);
 // Intercept the evaluate call and answer with a response shaped like the real
 // one, including the trace the API now returns.
 const FAKE_OPERATION_ID = '0ca524a7250d89202ef8fec8c2cf010b';
+let workspace = {};
 await context.route('**/api/evaluate', (route) =>
   route.fulfill({
     status: 200,
@@ -98,6 +99,7 @@ await context.route('**/api/evaluate', (route) =>
       similar_problems: [],
       references: [],
       trace: { trace_id: 'abc', operation_id: FAKE_OPERATION_ID, total_ms: 21999 },
+      ...workspace,
     }),
   }),
 );
@@ -124,6 +126,43 @@ check('qgc_latency_bucket is bucketed', sets.get('qgc_latency_bucket') === '10_3
 check('an evaluation event is recorded', events.includes('qgc_evaluation_shown'),
   `events: ${JSON.stringify(events)}`);
 check('DEMO MODE was not tagged on a good response', !sets.has('qgc_demo_mode'));
+
+// A completed evaluation can still carry a rejected workspace from an older API.
+const desktop = page.viewportSize();
+await page.setViewportSize({ width: 390, height: 844 });
+await page.getByRole('checkbox', { name: /Generate code/ }).check();
+for (const [state, validation, usable] of [
+  ['failed', { validated: false, error: 'Compiler rejected the template' }, false],
+  ['skipped', { validated: false, skipped: true, reason: 'CLI unavailable' }, false],
+  ['missing', undefined, false],
+  ['resource-free', { validated: true, resource_count: 0 }, false],
+  ['validated', { validated: true, resource_count: 1 }, true],
+]) {
+  workspace = {
+    bicep_template: `// ${state} workspace\nresource store 'Microsoft.Storage/storageAccounts@2024-01-01' = {}`,
+    bicep_validation: validation,
+    bicep_deploy_commands: 'az deployment group create --resource-group <rg> --template-file main.bicep',
+    bicep_post_deploy_note: 'test post-deployment advice',
+  };
+  await page.getByRole('button', { name: 'Evaluate Problem' }).click();
+  const source = page.locator('pre').filter({ hasText: `// ${state} workspace` });
+  await source.waitFor();
+  const card = await source.locator('..').textContent();
+  check(`${state} Bicep: readiness and deployment guidance agree with validation`,
+    card.includes('Deploy commands') === usable &&
+    card.includes('test post-deployment advice') === usable &&
+    card.includes('Bicep syntax validated') === usable &&
+    (usable || (card.includes('Draft only') && !card.includes('Ready-to-deploy'))) &&
+    (!validation?.error || card.includes(validation.error)) &&
+    (!validation?.reason || card.includes(validation.reason)));
+  if (usable) {
+    await page.getByText('Deploy commands', { exact: true }).press('Enter');
+    check('validated deployment commands open by keyboard and fit on mobile',
+      await page.getByText(workspace.bicep_deploy_commands, { exact: true }).isVisible() &&
+      await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
+  }
+}
+await page.setViewportSize(desktop);
 
 // Now the failure path: the site renders a plausible DEMO_MODE page when the
 // backend call fails, which is why it has to be countable.

@@ -8,12 +8,14 @@ Responses below follow the API's shape; the placeholder is the one production re
 from __future__ import annotations
 
 import importlib.util
+import sys
 from pathlib import Path
 
 import pytest
 
 SCRIPT = Path(__file__).resolve().parent / "check_codegen_live.py"
 spec = importlib.util.spec_from_file_location("check_codegen_live", SCRIPT)
+assert spec is not None and spec.loader is not None
 check = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(check)
 
@@ -59,3 +61,28 @@ def test_http_errors_and_non_quantum_verdicts_fail():
     body = _response()
     body.update(verdict="HPC_PREFERRED", recommended_platform="HPC")
     assert "no Q# is generated" in check.problems_with(200, body)[0]
+
+
+def test_bicep_smoke_requires_validated_resources(monkeypatch, capsys):
+    body = {
+        "recommended_platform": "AI_ML",
+        "bicep_template": "resource hub 'Microsoft.MachineLearningServices/workspaces@2025-12-01' = {}",
+        "bicep_validation": {"validated": True, "resource_count": 1},
+    }
+    monkeypatch.setattr(sys, "argv", ["check_codegen_live.py", "--bicep"])
+    monkeypatch.setattr(check, "call", lambda base, problem, timeout: (200, body, 0.1))
+    assert check.main() == 0
+    assert "Bicep generation OK" in capsys.readouterr().out
+
+    for invalid in (
+        {"validated": False, "error": "BCP001"},
+        {"validated": True, "resource_count": 0},
+        {"validated": "true", "resource_count": 1},
+        {"skipped": True, "reason": "CLI unavailable"},
+        {},
+    ):
+        body["bicep_validation"] = invalid
+        assert check.main() == 1
+    body["bicep_validation"] = {"validated": True, "resource_count": 1}
+    body["bicep_template"] = "// resource missing"
+    assert check.main() == 1

@@ -1,12 +1,12 @@
 {
   "repo_relative_root": ".",
   "counts": {
-    "tracked": 1397,
+    "tracked": 1398,
     "code_files": 356,
     "python": 280,
     "qsharp": 58,
     "ts": 18,
-    "edges": 342,
+    "edges": 344,
     "roots": 336,
     "reachable": 383
   },
@@ -471,6 +471,10 @@
     ],
     [
       ".github/workflows/deploy-evaluator-api.yml",
+      "tooling/check_codegen_live.py"
+    ],
+    [
+      ".github/workflows/deploy-evaluator-api.yml",
       "tooling/estimator_config.py"
     ],
     [
@@ -780,6 +784,10 @@
     [
       "agents/tests/test_trace_ordering.py",
       "agents/api/main.py"
+    ],
+    [
+      "agents/tests/test_trace_ordering.py",
+      "agents/code_generator/bicep_generator.py"
     ],
     [
       "agents/tests/test_trace_ordering.py",

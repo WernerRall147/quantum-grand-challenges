@@ -1,7 +1,11 @@
 """Tests for the Bicep workspace code generator  offline, no Azure required."""
 
+import json
+import shutil
+import subprocess
 import sys
 from pathlib import Path
+from unittest.mock import Mock
 
 import pytest
 
@@ -132,6 +136,54 @@ class TestBicepGeneratorBasics:
 class TestBicepValidation:
     """Test the validation harness (gracefully skips when az CLI missing)."""
 
+    @pytest.mark.parametrize("resources", [[], {"old": {"type": "Microsoft.Storage/storageAccounts", "existing": True}}])
+    def test_compiling_without_creating_resources_is_not_a_workspace(self, monkeypatch, resources):
+        from agents.code_generator import bicep_generator
+
+        def compile_template(args, timeout, check):
+            Path(args[-1]).write_text(json.dumps({"resources": resources}), encoding="utf-8")
+            return subprocess.CompletedProcess(args, 0, "", "")
+
+        monkeypatch.setattr(shutil, "which", lambda name: "az")
+        monkeypatch.setattr(bicep_generator, "run_az", compile_template)
+        gen = BicepWorkspaceGenerator.__new__(BicepWorkspaceGenerator)
+        result = gen.validate_bicep("// resource placeholder\nparam region string = 'eastus'")
+
+        assert result["validated"] is False
+        assert "resource" in result["error"]
+
+    @pytest.mark.skipif(not shutil.which("az"), reason="az CLI not installed")
+    def test_compiler_rejection_gets_one_checked_repair(self, monkeypatch):
+        gen = BicepWorkspaceGenerator.__new__(BicepWorkspaceGenerator)
+        client = _FakeClient(content=None)
+        invalid = AI_ML_REFERENCE.replace("= 'qgcai'", "= 'exceedsmaxlength'")
+        complete = Mock(side_effect=[
+            _FakeClient._Response(invalid), _FakeClient._Response(AI_ML_REFERENCE),
+        ])
+        monkeypatch.setattr(client.chat.completions, "create", complete)
+        monkeypatch.setattr(gen, "_client", lambda: client)
+        out = gen.generate_with_validation("Train a classifier", "AI_ML")
+
+        assert out["validation"]["validated"] is True, out["validation"]
+        assert out["validation"]["resource_count"] > 0
+        assert out["bicep_template"] == AI_ML_REFERENCE.strip()
+        assert out["deploy_commands"] and out["post_deploy_note"]
+        assert "BCP332" in complete.call_args.kwargs["messages"][-1]["content"]
+
+    def test_failed_repair_keeps_the_diagnostic_but_not_deployment_advice(self, monkeypatch):
+        gen = BicepWorkspaceGenerator.__new__(BicepWorkspaceGenerator)
+        monkeypatch.setattr(gen, "_client", lambda: _FakeClient(content="invalid"))
+        validate = Mock(return_value={
+            "validated": False, "error": "Invalid token",
+            "error_summary": "main.bicep(61,5) : Error BCP001: Unrecognized token",
+        })
+        monkeypatch.setattr(gen, "validate_bicep", validate)
+        result = gen.generate_with_validation("Train a classifier")
+
+        assert validate.call_count == 2
+        assert result["validation"]["error"] == "Invalid token"
+        assert not result["deploy_commands"] and not result["post_deploy_note"]
+
     def test_quantum_reference_compiles_with_role_assignments(self):
         result = BicepWorkspaceGenerator.__new__(
             BicepWorkspaceGenerator
@@ -243,7 +295,7 @@ resource genericRole 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
 
 
 class _FakeClient:
-    """Minimal stand-in for AzureOpenAI: only the one call the generator makes."""
+    """Minimal stand-in for the generator's chat client."""
 
     class _Message:
         def __init__(self, content):

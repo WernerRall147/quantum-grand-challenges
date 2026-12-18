@@ -226,6 +226,36 @@ def test_stream_reports_a_failed_explanation_without_leaking_details(evaluation_
     assert last == {"type": "error", "detail": "Evaluation failed"}
 
 
+@pytest.mark.parametrize("validation, valid", [
+    ({"validated": True, "resource_count": 2}, True),
+    ({"validated": False, "error": "Compiler rejected the draft"}, False),
+    ({"validated": False, "skipped": True, "reason": "az CLI not installed"}, False),
+])
+def test_bicep_trace_and_commands_follow_validation(evaluation_api, monkeypatch, validation, valid):
+    from fastapi.testclient import TestClient
+
+    from agents.api import main
+    from agents.code_generator.bicep_generator import BicepWorkspaceGenerator, HPC_REFERENCE
+
+    app, _, _ = evaluation_api
+    gen = BicepWorkspaceGenerator.__new__(BicepWorkspaceGenerator)
+    monkeypatch.setattr(gen, "generate", Mock(return_value=HPC_REFERENCE))
+    monkeypatch.setattr(gen, "validate_bicep", Mock(return_value=validation))
+    monkeypatch.setattr(main, "get_bicepgen", lambda: gen)
+    monkeypatch.setenv("QGC_ARCH_MIN_CONFIDENCE", "1")
+    response = TestClient(app).post("/api/evaluate", json={
+        "problem": "Optimize a portfolio of 500 assets", "generate_code": True, "stream": True,
+    })
+    first, last = map(json.loads, response.text.splitlines())
+    result = last["data"]
+    assert first["data"]["verdict"] == result["verdict"] == "HPC_PREFERRED"
+    assert _find(result["trace"]["spans"], "generate Bicep")["attributes"]["valid"] is valid
+    assert result["bicep_validation"]["validated"] is valid
+    assert bool(result["bicep_deploy_commands"]) is valid
+    assert bool(result["bicep_post_deploy_note"]) is valid
+    gen.validate_bicep.assert_called_once()
+
+
 @pytest.fixture()
 def traced_evaluation(monkeypatch):
     """Run the real evaluate() against stubs and return (result, trace)."""

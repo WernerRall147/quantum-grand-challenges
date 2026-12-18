@@ -184,6 +184,37 @@ class TestBicepValidation:
         assert result["validation"]["error"] == "Invalid token"
         assert not result["deploy_commands"] and not result["post_deploy_note"]
 
+    @pytest.mark.parametrize("failure", ["timeout", "empty", "missing_roles"])
+    def test_unavailable_repair_preserves_rejected_draft(self, monkeypatch, failure):
+        from fastapi.testclient import TestClient
+
+        from agents.api import main
+
+        draft = QUANTUM_REFERENCE + "\ninvalid"
+        repair = {
+            "timeout": TimeoutError("private detail"),
+            "empty": _FakeClient(content=None),
+            "missing_roles": _FakeClient(content="param location string"),
+        }[failure]
+        gen = BicepWorkspaceGenerator.__new__(BicepWorkspaceGenerator)
+        monkeypatch.setattr(gen, "_client", Mock(side_effect=[_FakeClient(draft), repair]))
+        error = "main.bicep(61,5) : Error BCP001: Unrecognized token"
+        validate = Mock(return_value={"validated": False, "error": error, "error_summary": error})
+        monkeypatch.setattr(gen, "validate_bicep", validate)
+        monkeypatch.setattr(main, "get_bicepgen", lambda: gen)
+        response = TestClient(main.app).post("/api/generate-bicep", json={
+            "problem": "Set up a workspace", "platform": "QUANTUM",
+        })
+
+        assert response.status_code == 200 and "private detail" not in response.text
+        result = response.json()
+        assert result["bicep_template"] == draft
+        assert result["validation"]["validated"] is False
+        assert result["validation"]["repair_failed"] is True
+        assert result["validation"]["error"] == error
+        assert not result["deploy_commands"] and not result["post_deploy_note"]
+        validate.assert_called_once_with(draft)
+
     def test_quantum_reference_compiles_with_role_assignments(self):
         result = BicepWorkspaceGenerator.__new__(
             BicepWorkspaceGenerator

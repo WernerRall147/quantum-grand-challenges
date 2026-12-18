@@ -17,6 +17,7 @@ This complements the Q# code generator for non-quantum-advantage problems.
 from __future__ import annotations
 
 import json
+import logging
 import os
 import re
 import shutil
@@ -26,8 +27,9 @@ import tempfile
 from pathlib import Path
 from typing import Any, Dict, Optional
 
+from azure.core.exceptions import AzureError
 from azure.identity import DefaultAzureCredential
-from openai import AzureOpenAI
+from openai import AzureOpenAI, OpenAIError
 
 ROOT = Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(ROOT))
@@ -477,9 +479,11 @@ Generate a customized Bicep template for this problem. Adjust SKUs based on work
             ],
             max_completion_tokens=MAX_COMPLETION_TOKENS,
         )
+        if not resp.choices:
+            raise RuntimeError("model returned no Bicep choices")
         choice = resp.choices[0]
-        code = choice.message.content or ""
-        if not code.strip():
+        code = self._strip_fences(choice.message.content or "")
+        if not code:
             # `or ""` hid this, and an empty template compiles, so validation called it
             # a success and the page rendered with no code on it.
             usage = getattr(resp, "usage", None)
@@ -488,7 +492,7 @@ Generate a customized Bicep template for this problem. Adjust SKUs based on work
                 f"model={getattr(resp, 'model', '?')}, "
                 f"max_completion_tokens={MAX_COMPLETION_TOKENS}, usage={usage})"
             )
-        return self._require_platform_security_controls(self._strip_fences(code), platform)
+        return self._require_platform_security_controls(code, platform)
 
     def validate_bicep(self, code: str) -> Dict[str, Any]:
         """Require a successful build with a resource to create, not just valid syntax."""
@@ -573,13 +577,22 @@ Generate a customized Bicep template for this problem. Adjust SKUs based on work
         )
         if diagnostics:
             feedback = "\n".join(diagnostics)
-            code = self._request_template(platform, (
+            repair_prompt = (
                 f"Fix the compiler errors in this {platform} workspace for: {problem}\n"
                 "Keep the requested resources, access controls and parameter constraints. "
                 "Return only the corrected Bicep.\n"
                 f"COMPILER ERRORS:\n{feedback}\nDRAFT:\n{code}"
-            ))
-            validation = self.validate_bicep(code)
+            )
+            try:
+                repaired = self._request_template(platform, repair_prompt)
+            except (AzureError, OpenAIError, RuntimeError, TimeoutError) as exc:
+                logging.getLogger(__name__).warning(
+                    "Bicep repair failed (%s); retaining the rejected draft", type(exc).__name__,
+                )
+                validation["repair_failed"] = True
+            else:
+                code = repaired
+                validation = self.validate_bicep(code)
         validation["attempt_count"] = 2 if diagnostics else 1
         validated = validation.get("validated") is True
 

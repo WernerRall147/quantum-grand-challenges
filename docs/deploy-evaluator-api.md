@@ -220,6 +220,7 @@ After provisioning, update the website CORS list in [`agents/api/main.py`](../ag
 - **`/api/evaluate` returns 500 with `Cognitive Services not authorized`**: Container App identity needs `Cognitive Services OpenAI User` role on the qgc-openai resource (RBAC propagation can take 5-15 min)
 - **Bicep verification fails**: Inspect `bicep_validation` on the evaluation (`validation` on
   `/api/generate-bicep`). For `skipped`, check the CLI installation in the image. For
-  compiler failures, read `error_summary` or `error`. A draft without a successful
-  build and resources is not a workspace. Do not deploy it.
+  compiler failures, read `error_summary` or `error`. If `repair_failed` is true,
+  the correction was unavailable and the source and diagnostic are from the original
+  rejected draft. Do not deploy it.
 - **OpenAPI smoke check fails**: The deployed image is older than the `/api/generate-bicep` endpoint addition (Apr 2026). Manually trigger the deploy workflow.

@@ -242,7 +242,7 @@ def _final_response(request: EvaluateRequest, result: dict) -> EvaluateResponse:
                     result["bicep_post_deploy_note"] = bicep_out.get("post_deploy_note", "")
                     _bicep_span.set(
                         chars=len(result["bicep_template"]),
-                        valid=bool((result["bicep_validation"] or {}).get("valid")),
+                        valid=result["bicep_validation"].get("validated") is True,
                     )
             except Exception:  # noqa: BLE001
                 logger.exception("Bicep generation failed")

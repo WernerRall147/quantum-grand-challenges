@@ -1,15 +1,15 @@
 """Bicep Workspace Code Generator.
 
 For problems that don't pass Troyer's quantum filters, the evaluator
-recommends AI/ML or HPC. This module generates ready-to-deploy Bicep
+recommends AI/ML or HPC. This module generates Bicep
 templates for the recommended Azure workspace.
 
 Pipeline:
 1. Take problem description + recommended platform (QUANTUM/AI_ML/HPC)
 2. Select the appropriate reference template + module skeleton
 3. Ask GPT to customize the template (resource names, SKU sizing, region)
-4. Validate Bicep syntax via `az bicep build` if Bicep CLI available
-5. Return Bicep source + deployment commands
+4. Compile with `az bicep build` and check the resources in the ARM output
+5. Return the source and diagnostics, with deployment guidance only on success
 
 This complements the Q# code generator for non-quantum-advantage problems.
 """
@@ -17,6 +17,7 @@ This complements the Q# code generator for non-quantum-advantage problems.
 from __future__ import annotations
 
 import json
+import logging
 import os
 import re
 import shutil
@@ -26,8 +27,9 @@ import tempfile
 from pathlib import Path
 from typing import Any, Dict, Optional
 
+from azure.core.exceptions import AzureError
 from azure.identity import DefaultAzureCredential
-from openai import AzureOpenAI
+from openai import AzureOpenAI, OpenAIError
 
 ROOT = Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(ROOT))
@@ -465,6 +467,9 @@ REFERENCE TEMPLATE (modify resource sizes, region, names to fit the problem):
 
 Generate a customized Bicep template for this problem. Adjust SKUs based on workload size hints, change descriptions to mention the specific use case, and add any missing resources (e.g. additional model deployments for AI_ML, GPU-specific NCCL config for HPC, additional providers for QUANTUM)."""
 
+        return self._request_template(platform, user_msg)
+
+    def _request_template(self, platform: str, user_msg: str) -> str:
         client = self._client()
         resp = client.chat.completions.create(
             model=self._deployment(),
@@ -474,9 +479,11 @@ Generate a customized Bicep template for this problem. Adjust SKUs based on work
             ],
             max_completion_tokens=MAX_COMPLETION_TOKENS,
         )
+        if not resp.choices:
+            raise RuntimeError("model returned no Bicep choices")
         choice = resp.choices[0]
-        code = choice.message.content or ""
-        if not code.strip():
+        code = self._strip_fences(choice.message.content or "")
+        if not code:
             # `or ""` hid this, and an empty template compiles, so validation called it
             # a success and the page rendered with no code on it.
             usage = getattr(resp, "usage", None)
@@ -485,16 +492,10 @@ Generate a customized Bicep template for this problem. Adjust SKUs based on work
                 f"model={getattr(resp, 'model', '?')}, "
                 f"max_completion_tokens={MAX_COMPLETION_TOKENS}, usage={usage})"
             )
-        return self._require_platform_security_controls(self._strip_fences(code), platform)
+        return self._require_platform_security_controls(code, platform)
 
     def validate_bicep(self, code: str) -> Dict[str, Any]:
-        """Run `az bicep build` to validate syntax. Skips if az CLI not installed.
-
-        The Bicep compiler emits warnings (e.g. unused params, unrecognised
-        types from preview API versions) that cause non-zero exit codes even
-        though it successfully produced the ARM JSON output. We use the presence
-        of the output JSON file as the source of truth for "did this compile?".
-        """
+        """Require a successful build with a resource to create, not just valid syntax."""
         # An empty .bicep file compiles: exit 0, and 295 bytes of valid ARM JSON. So
         # "the compiler produced output" answered a neighbouring question to "is there
         # a template", and reported success for nothing at all.
@@ -522,26 +523,34 @@ Generate a customized Bicep template for this problem. Adjust SKUs based on work
             except (subprocess.TimeoutExpired, FileNotFoundError) as e:
                 return {"validated": False, "error": str(e)[:200]}
 
-            stderr = (result.stderr or "").strip()
-            stdout = (result.stdout or "").strip()
+            stderr = (result.stderr or "").strip().replace(str(bicep_path), bicep_path.name)
+            stdout = (result.stdout or "").strip().replace(str(bicep_path), bicep_path.name)
             output_exists = json_path.exists() and json_path.stat().st_size > 0
 
-            # If Bicep produced an output JSON file, the source compiled.
-            # Any non-zero exit + non-empty stderr is then warnings.
-            if output_exists:
-                # Bicep diagnostic lines containing " : Error " indicate real failures
-                # even when output is produced (rare  usually deployment-time issues).
-                has_error_diagnostic = " : Error " in stderr
-                if not has_error_diagnostic:
-                    return {
-                        "validated": True,
-                        "warnings": stderr[:4000] or None,
-                    }
+            if result.returncode == 0 and output_exists and " : Error " not in stderr:
+                try:
+                    arm = json.loads(json_path.read_text(encoding="utf-8-sig"))
+                except (OSError, UnicodeError, json.JSONDecodeError):
+                    return {"validated": False, "error": "Could not read the compiled ARM template."}
 
-            # No output JSON  real compile failure. Show enough context to diagnose.
-            # Truncate from both ends to capture the actual error line which is
-            # often deep in a long warning preamble.
-            combined = stderr or stdout
+                # Symbolic-name ARM templates use an object instead of an array and
+                # can retain references to existing resources that will not be created.
+                resources = arm.get("resources") if isinstance(arm, dict) else None
+                if isinstance(resources, dict):
+                    resources = list(resources.values())
+                count = sum(
+                    1 for item in resources
+                    if isinstance(item, dict) and item.get("type") and not item.get("existing")
+                ) if isinstance(resources, list) else 0
+                if not count:
+                    return {
+                        "validated": False,
+                        "resource_count": 0,
+                        "error": "The compiled template contains no resources to deploy.",
+                    }
+                return {"validated": True, "resource_count": count, "warnings": stderr[:4000] or None}
+
+            combined = stderr or stdout or f"Bicep build produced no usable template (exit {result.returncode})."
             error_lines = [
                 line for line in combined.splitlines()
                 if " : Error " in line or line.strip().startswith("ERROR:")
@@ -556,19 +565,43 @@ Generate a customized Bicep template for this problem. Adjust SKUs based on work
             }
 
     def generate_with_validation(self, problem: str, platform: str = "AI_ML") -> Dict[str, Any]:
-        """Full pipeline: generate Bicep + validate syntax + return deploy commands."""
+        """Give a rejected draft one compiler-guided repair, never a substitute template."""
         platform = platform.upper()
         ref = REFERENCE_TEMPLATES.get(platform, {})
 
         code = self.generate(problem, platform, customize=True)
         validation = self.validate_bicep(code)
+        # Pass line numbers and Bicep diagnostics, not local paths or CLI failures.
+        diagnostics = re.findall(
+            r"(?:\(\d+,\d+\) : )?Error BCP\d+:[^\r\n]+", validation.get("error_summary") or "",
+        )
+        if diagnostics:
+            feedback = "\n".join(diagnostics)
+            repair_prompt = (
+                f"Fix the compiler errors in this {platform} workspace for: {problem}\n"
+                "Keep the requested resources, access controls and parameter constraints. "
+                "Return only the corrected Bicep.\n"
+                f"COMPILER ERRORS:\n{feedback}\nDRAFT:\n{code}"
+            )
+            try:
+                repaired = self._request_template(platform, repair_prompt)
+            except (AzureError, OpenAIError, RuntimeError, TimeoutError) as exc:
+                logging.getLogger(__name__).warning(
+                    "Bicep repair failed (%s); retaining the rejected draft", type(exc).__name__,
+                )
+                validation["repair_failed"] = True
+            else:
+                code = repaired
+                validation = self.validate_bicep(code)
+        validation["attempt_count"] = 2 if diagnostics else 1
+        validated = validation.get("validated") is True
 
         return {
             "bicep_template": code,
             "platform": platform,
             "validation": validation,
-            "deploy_commands": ref.get("deploy_commands", ""),
-            "post_deploy_note": ref.get("post_deploy_note", ""),
+            "deploy_commands": ref.get("deploy_commands", "") if validated else "",
+            "post_deploy_note": ref.get("post_deploy_note", "") if validated else "",
         }
 
 
@@ -586,6 +619,8 @@ def main() -> None:
     print(out["bicep_template"])
     print("\n=== Validation ===")
     print(json.dumps(out["validation"], indent=2))
+    if out["validation"].get("validated") is not True:
+        sys.exit(1)
     print("\n=== Deploy Commands ===")
     print(out["deploy_commands"])
     print("\n=== Post-Deploy ===")

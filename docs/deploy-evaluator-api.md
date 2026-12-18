@@ -114,11 +114,11 @@ az ad app federated-credential create \
 1. Checkout repo
 2. Resolve image tag (manual input or `vYYYYMMDD-<sha>`) and resource names (with sensible defaults)
 3. Azure service principal login
-4. `az acr build`  build image inside ACR (no local Docker daemon needed)
-4. `az acr build`  Build image inside ACR (no local Docker daemon needed)
-5. `az containerapp update`  Roll new revision
-6. Wait up to 90s for `GET /` to return 200
-7. Smoke-test: confirm `/api/generate-bicep` and `bicep_template` are in the OpenAPI spec
+4. Build the container image in ACR with `az acr build`.
+5. Update the Container App revision and the ingestion job image.
+6. Check revision health and wait for `GET /` to return 200.
+7. Exercise evaluation, check the API schema, then request Q# and Bicep generation separately.
+   The Bicep check is the same one used for manual verification below.
 
 ## Manual Deployment
 
@@ -145,9 +145,19 @@ az containerapp update `
 # 4. Verify
 $fqdn = az containerapp show --name qgc-eval-api --resource-group qgc-evaluator `
   --query properties.configuration.ingress.fqdn -o tsv
-curl "https://$fqdn/"
-curl "https://$fqdn/openapi.json" | Select-String "generate-bicep"
+if ($LASTEXITCODE -ne 0 -or -not $fqdn) { throw "Could not resolve the API host" }
+$health = Invoke-RestMethod "https://$fqdn/" -TimeoutSec 30 -ErrorAction Stop
+if ($health.status -ne 'ok') { throw "Evaluator health check failed" }
+python tooling\check_codegen_live.py --bicep --base "https://$fqdn" --timeout 600
+if ($LASTEXITCODE -ne 0) { throw "Bicep workspace verification failed" }
 ```
+
+The [Bicep check](../tooling/check_codegen_live.py) posts a non-quantum problem to
+`/api/evaluate` with `generate_code: true`. It requires an AI/ML or HPC response,
+source declaring a resource, `bicep_validation.validated: true` and a positive
+`bicep_validation.resource_count` from the compiled ARM template. HTTP 200 or
+an OpenAPI field alone cannot show that generation worked. This check calls the
+model but does not deploy the generated template.
 
 ## Local Development
 
@@ -208,5 +218,9 @@ After provisioning, update the website CORS list in [`agents/api/main.py`](../ag
 
 - **Revision fails to activate**: Check `az containerapp logs show --name qgc-eval-api --resource-group qgc-evaluator --tail 100`
 - **`/api/evaluate` returns 500 with `Cognitive Services not authorized`**: Container App identity needs `Cognitive Services OpenAI User` role on the qgc-openai resource (RBAC propagation can take 5-15 min)
-- **`/api/generate-bicep` returns empty `validation`**: The Azure CLI inside the container failed to install. Check Dockerfile RUN layer; verify the image tag pulled is post-Apr-2026
+- **Bicep verification fails**: Inspect `bicep_validation` on the evaluation (`validation` on
+  `/api/generate-bicep`). For `skipped`, check the CLI installation in the image. For
+  compiler failures, read `error_summary` or `error`. If `repair_failed` is true,
+  the correction was unavailable and the source and diagnostic are from the original
+  rejected draft. Do not deploy it.
 - **OpenAPI smoke check fails**: The deployed image is older than the `/api/generate-bicep` endpoint addition (Apr 2026). Manually trigger the deploy workflow.

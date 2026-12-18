@@ -1,18 +1,20 @@
 """Quantum Advantage Evaluator  Orchestrator Agent API.
 
 Accepts a problem description, runs it through the evaluation pipeline:
-1. Classify via knowledge base (Troyer filters)
-2. Generate detailed assessment via GPT-5.4-mini/model-router
-3. Return structured verdict
+1. Retrieve evidence and decide the verdict with deterministic rules.
+2. Ask the model for an explanation and hardware-readiness assessment.
+3. Record dissent, estimate costs and check references.
 
 Can be called from the website chat interface or CLI.
 """
 
 import json
+import logging
 import os
 import re
 import sys
 import time
+from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Dict, Any, List, Optional
@@ -26,6 +28,7 @@ sys.path.insert(0, str(ROOT))
 from knowledge.search.kb_client import QuantumKnowledgeBase
 from agents.orchestrator.instructions import SYSTEM_PROMPT
 from agents.orchestrator.citations import partition_references
+from agents.orchestrator.output_schema import DIVINCENZO_KEYS, DIVINCENZO_VALUES  # noqa: E402
 from agents.observability.trace import span
 from agents.classifier.paper_classifier import classify_paper
 
@@ -133,6 +136,39 @@ def parse_assessment(raw: str) -> Optional[dict]:
     return None
 
 
+def _hardware_readiness(value: object) -> dict[str, str]:
+    """Only publish recognized model ratings and a text summary, never raw JSON."""
+    if value is None:
+        return {}
+    if not isinstance(value, dict):
+        logging.getLogger(__name__).warning("Ignoring non-object DiVincenzo assessment")
+        return {}
+    ratings = {key: value[key] for key in DIVINCENZO_KEYS if value.get(key) in DIVINCENZO_VALUES}
+    summary = value.get("summary")
+    if isinstance(summary, str) and summary.strip():
+        ratings["summary"] = summary
+    if len(ratings) != len(value):
+        logging.getLogger(__name__).warning("Ignored invalid DiVincenzo assessment fields")
+    return ratings
+
+
+@dataclass(frozen=True)
+class RoutedProblem:
+    """One request's retrieval and routing inputs for the slow part of evaluation."""
+
+    problem: str
+    kb_result: Dict[str, Any]
+    routing: Dict[str, Any]
+
+    def verdict_fields(self) -> Dict[str, Any]:
+        return {
+            "verdict": self.routing["verdict"],
+            "confidence": self.routing["confidence"],
+            "recommended_platform": self.routing["platform"],
+            "platform_reason": self.routing["reason"],
+        }
+
+
 class QuantumEvaluator:
     """Orchestrator that evaluates quantum problems using KB + LLM."""
 
@@ -227,6 +263,10 @@ class QuantumEvaluator:
 
     def evaluate(self, problem_description: str) -> Dict[str, Any]:
         """Full evaluation pipeline for a quantum problem."""
+        return self.complete_evaluation(self.route_problem(problem_description))
+
+    def route_problem(self, problem_description: str) -> RoutedProblem:
+        """Decide once, before any model-generated assessment is available."""
 
         # Step 1: KB classification (fast, no LLM needed)
         with span("1. kb.classify_problem", source="Azure AI Search over the curated corpus") as s:
@@ -241,11 +281,7 @@ class QuantumEvaluator:
             )
 
         # Step 1b: Deterministic platform routing
-        from agents.classifier.platform_router import (
-            is_platform_refinement,
-            published_advantage_class,
-            route_platform,
-        )
+        from agents.classifier.platform_router import route_platform
         kb_matches = kb_result.get("matches", [])
         search_score = kb_matches[0].get("score", 0) if kb_matches else 0
         # This is the span that carries the architectural claim. It closes before
@@ -262,6 +298,15 @@ class QuantumEvaluator:
                 search_score=search_score,
                 model_called=False,
             )
+        return RoutedProblem(problem_description, kb_result, routing)
+
+    def complete_evaluation(self, routed: RoutedProblem) -> Dict[str, Any]:
+        """Explain the same decision without retrieving or routing again."""
+        from agents.classifier.platform_router import is_platform_refinement, published_advantage_class
+
+        problem_description = routed.problem
+        kb_result = routed.kb_result
+        routing = routed.routing
 
         # Step 2: Find similar reference problems
         with span("2. kb.find_similar_problems") as s:
@@ -448,13 +493,11 @@ Provide your evaluation as JSON following the output format specified in your in
 
         result = {
             "problem": problem_description,
-            "verdict": verdict,
-            "confidence": routing["confidence"],
+            **routed.verdict_fields(),
             "advantage_class": advantage_class,
             "recommended_algorithm": llm_result.get("recommended_algorithm", kb_result.get("best_algorithm", "Unknown")),
-            "recommended_platform": platform,
-            "platform_reason": routing["reason"],
             "troyer_filters": deterministic_filters if deterministic_filters else llm_result.get("troyer_filters", {}),
+            "divincenzo_assessment": _hardware_readiness(llm_result.get("divincenzo_assessment")),
             "red_flags": llm_result.get("red_flags", []),
             "hpc_alternative": llm_result.get("hpc_alternative", ""),
             "ai_alternative": llm_result.get("ai_alternative", ""),

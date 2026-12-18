@@ -1,12 +1,12 @@
 {
   "repo_relative_root": ".",
   "counts": {
-    "tracked": 1395,
+    "tracked": 1397,
     "code_files": 356,
     "python": 280,
     "qsharp": 58,
     "ts": 18,
-    "edges": 340,
+    "edges": 342,
     "roots": 336,
     "reachable": 383
   },
@@ -659,6 +659,10 @@
     ],
     [
       "agents/orchestrator/evaluate.py",
+      "agents/orchestrator/output_schema.py"
+    ],
+    [
+      "agents/orchestrator/evaluate.py",
       "knowledge/search/kb_client.py"
     ],
     [
@@ -772,6 +776,10 @@
     [
       "agents/tests/test_stdlib_index.py",
       "agents/code_generator/stdlib_index.py"
+    ],
+    [
+      "agents/tests/test_trace_ordering.py",
+      "agents/api/main.py"
     ],
     [
       "agents/tests/test_trace_ordering.py",

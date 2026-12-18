@@ -126,6 +126,106 @@ def _stub_evaluator(monkeypatch, model_json, *, verify_citations=False):
     return evaluator
 
 
+@pytest.fixture
+def evaluation_api(monkeypatch):
+    from agents.api import main
+
+    assessment = {
+        "scalable_qubits": "not_yet",
+        "initialization": "met",
+        "coherence": "partial",
+        "universal_gates": "met",
+        "measurement": "partial",
+        "summary": "Coherence remains a constraint.",
+    }
+    model = {
+        "verdict": "QUANTUM_ADVANTAGE",
+        "recommended_platform": "QUANTUM",
+        "divincenzo_assessment": assessment,
+        "explanation": "A different conclusion from the router.",
+        "references": ["A proposed reference"],
+    }
+    evaluator = _stub_evaluator(monkeypatch, json.dumps(model))
+    monkeypatch.setattr(evaluator, "_compute_cost_analysis", lambda **kwargs: {})
+    monkeypatch.setattr(main, "get_evaluator", lambda: evaluator)
+    return main.app, evaluator, model
+
+
+def test_json_evaluation_keeps_the_model_readiness_but_not_its_verdict(evaluation_api):
+    from fastapi.testclient import TestClient
+
+    app, _, model = evaluation_api
+    response = TestClient(app).post("/api/evaluate", json={"problem": "Optimize a portfolio of 500 assets"})
+    assert response.status_code == 200
+    result = response.json()
+    assert result["verdict"] == "HPC_PREFERRED"
+    assert result["divincenzo_assessment"] == model["divincenzo_assessment"]
+
+
+def test_stream_sends_one_router_decision_before_starting_the_model(evaluation_api, monkeypatch):
+    from fastapi.testclient import TestClient
+
+    app, evaluator, model = evaluation_api
+    classify = Mock(wraps=evaluator.kb.classify_problem)
+    monkeypatch.setattr(evaluator.kb, "classify_problem", classify)
+    events: list[dict] = []
+    client = evaluator._get_chat_client()
+    create = client.chat.completions.create
+
+    def respond(**kwargs):
+        events.append({"type": "model"})
+        return create(**kwargs)
+
+    client.chat.completions.create = respond
+    monkeypatch.setattr(evaluator, "_get_chat_client", lambda: client)
+
+    # TestClient buffers the response, so observe the actual ASGI body sends.
+    async def capture(scope, receive, send):
+        async def record(message):
+            if message["type"] == "http.response.body" and message.get("body"):
+                events.append(json.loads(message["body"]))
+            await send(message)
+
+        await app(scope, receive, record)
+
+    response = TestClient(capture).post("/api/evaluate", json={
+        "problem": "Optimize a portfolio of 500 assets", "stream": True,
+    })
+    assert response.headers["content-type"].startswith("application/x-ndjson")
+    first, call, last = events
+    assert call["type"] == "model"
+    classify.assert_called_once()
+    assert first["type"] == "verdict" and last["type"] == "result"
+    decision, result = first["data"], last["data"]
+    assert set(decision) == {"verdict", "confidence", "recommended_platform", "platform_reason"}
+    assert decision == {key: result[key] for key in decision}
+    assert decision["verdict"] == "HPC_PREFERRED"
+    assert result["model_dissent"]["verdict"] == model["verdict"]
+    assert result["divincenzo_assessment"] == model["divincenzo_assessment"]
+    assert result["references"] == model["references"]
+    assert "citation_checks" not in result and "problem" not in result
+    spans = result["trace"]["spans"]
+    assert len(_find_all(spans, ROUTER_SPAN)) == 1
+    assert _end_ms(_find(spans, ROUTER_SPAN)) <= _find(spans, MODEL_SPAN)["start_ms"]
+    assert _find(spans, "verify_citations") is not None
+
+
+def test_stream_reports_a_failed_explanation_without_leaking_details(evaluation_api, monkeypatch):
+    from fastapi.testclient import TestClient
+
+    app, evaluator, _ = evaluation_api
+    monkeypatch.setattr(evaluator, "_get_chat_client", Mock(side_effect=RuntimeError("private detail")))
+    client = TestClient(app)
+    assert client.post("/api/evaluate", json={"problem": "   ", "stream": True}).status_code == 400
+    response = client.post("/api/evaluate", json={
+        "problem": "Optimize a portfolio of 500 assets", "stream": True,
+    })
+    assert "private detail" not in response.text
+    first, last = [json.loads(line) for line in response.text.splitlines()]
+    assert first["data"]["verdict"] == "HPC_PREFERRED"
+    assert last == {"type": "error", "detail": "Evaluation failed"}
+
+
 @pytest.fixture()
 def traced_evaluation(monkeypatch):
     """Run the real evaluate() against stubs and return (result, trace)."""

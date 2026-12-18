@@ -5,31 +5,25 @@ import MermaidDiagram from '../components/MermaidDiagram';
 // Deliberately describes service roles, not deployed resource names, endpoints
 // or identifiers. See the note rendered at the foot of the page.
 
-const REQUEST_FLOW = `flowchart TD
-  U["Browser<br/>static site"] -->|"HTTPS, problem description"| API["Evaluator API<br/>container"]
-
-  API --> RET["Retrieval<br/>hybrid keyword + vector search"]
-  RET --> EMB["Embedding model"]
-  RET --> IDX[("Algorithm knowledge index")]
-
-  API --> ROUTER["Deterministic router<br/>decides the verdict"]
-  ROUTER --> FILT["Utility-scale filters<br/>+ hardware readiness"]
-
-  API --> LLM["Model router<br/>writes the explanation"]
-  LLM -.->|"may disagree, recorded<br/>as dissent, never overrides"| ROUTER
-
-  API --> COST["Cost model<br/>live retail prices + pinned fallback"]
-  API --> GEN["Code generation<br/>quantum kernel or infrastructure"]
-
-  ROUTER --> RESP["Response<br/>verdict, evidence, references"]
-  LLM --> RESP
-  COST --> RESP
-  GEN --> RESP
-  RESP --> U
+const REQUEST_FLOW = `%%{init: {"flowchart": {"rankSpacing": 26, "nodeSpacing": 22, "padding": 10}}}%%
+flowchart TD
+  START["Browser sends the problem"] --> RET["Evaluator API retrieves<br/>algorithm matches"]
+  RET --> ROUTER["Deterministic router<br/>applies filters and decides"]
+  ROUTER --> FIRST["Send verdict and platform<br/>to the browser"]
+  FIRST --> CTX["Build model context with<br/>similar problems"]
+  CTX --> LLM["Model explains the decision<br/>and assesses hardware"]
+  LLM --> MERGE["Record any dissent<br/>Keep the original verdict"]
+  MERGE --> COST["Estimate reference costs"]
+  COST --> CITE["Check citations"]
+  CITE -->|"No code"| FINAL["Send full assessment<br/>to the browser"]
+  CITE -->|"Code requested"| GEN["Generate quantum code<br/>or infrastructure"]
+  GEN --> ARCH["Add diagram and pricing<br/>if confidence is high enough"]
+  ARCH --> FINAL
 
   style ROUTER fill:#1e3a8a,stroke:#60a5fa,color:#fff
-  style RESP fill:#14532d,stroke:#4ade80,color:#fff
-  style LLM fill:#4c1d95,stroke:#a78bfa,color:#fff`;
+  style FIRST fill:#075985,stroke:#7dd3fc,color:#fff,stroke-width:2px
+  style LLM fill:#4c1d95,stroke:#a78bfa,color:#fff
+  style FINAL fill:#14532d,stroke:#4ade80,color:#fff,stroke-width:2px`;
 
 const TRUST_BOUNDARY = `flowchart LR
   subgraph PUB["Public"]
@@ -49,49 +43,49 @@ const TRUST_BOUNDARY = `flowchart LR
 
 const LAYERS = [
   {
-    name: 'Retrieval',
-    role: 'Finds the closest known algorithms to the problem description, using keyword and vector search together.',
-    note: 'Supplies evidence. It does not decide anything. A close match is not proof that a problem is quantum.',
+    name: 'Retrieve evidence',
+    role: 'The API combines keyword search over algorithm summaries with vector search over the full entries.',
+    note: 'If hybrid search fails, the API can fall back to keywords or the local algorithm catalog.',
     colour: '#0369a1',
     bg: '#f0f9ff',
     border: '#bae6fd',
   },
   {
-    name: 'Deterministic router',
-    role: 'Applies fixed rules to the retrieved evidence and the problem text, and produces the verdict and the recommended platform.',
-    note: 'This is the part that decides. Same input, same output, every time. It is plain code with unit tests, not a model.',
+    name: 'Decide and send the verdict',
+    role: 'The deterministic router uses the problem text and retrieved evidence. The browser can show its decision, confidence and reason before the model answers.',
+    note: 'This is a platform recommendation, not evidence of a measured quantum advantage.',
     colour: '#1d4ed8',
     bg: '#eff6ff',
     border: '#bfdbfe',
   },
   {
-    name: 'Utility-scale filters',
-    role: 'Checks proven speedup, I/O cost, error-correction overhead, whether the problem is naturally quantum, and whether the crossover is reachable.',
-    note: 'A problem has to survive all six to be treated as a quantum candidate.',
+    name: 'What the router checks',
+    role: 'The six Troyer filters cover speedup, data movement, error correction, whether the problem is naturally quantum, crossover and guiding-state preparation.',
+    note: 'For a curated structural speedup, only the naturally quantum requirement can be waived.',
     colour: '#a16207',
     bg: '#fefce8',
     border: '#fde68a',
   },
   {
-    name: 'Language model',
-    role: 'Writes the human-readable assessment and cites the retrieved references.',
-    note: 'It explains the verdict, it does not set it. When the model reaches a different conclusion, the disagreement is recorded rather than silently applied.',
+    name: 'Explain the decision',
+    role: 'The selected model receives the decision and context. It writes the explanation, proposes references and assesses the DiVincenzo hardware criteria.',
+    note: 'The API records disagreements as dissent. Neither dissent nor the hardware assessment changes the verdict.',
     colour: '#6d28d9',
     bg: '#f5f3ff',
     border: '#ddd6fe',
   },
   {
-    name: 'Cost model',
-    role: 'Prices a reference run on quantum, AI/ML and HPC using live retail rates, falling back to pinned rates when the pricing service is unreachable.',
-    note: 'Per-unit rates across three different billing models. Context, not a verdict.',
+    name: 'Compare costs, then check citations',
+    role: 'Reference costs use provider formulas and cached compute prices by region and VM size, with fallback rates when needed.',
+    note: 'The API removes references that return HTTP 404 or 410. A blocked or unreachable source is not proof that it is missing.',
     colour: '#b45309',
     bg: '#fff7ed',
     border: '#fed7aa',
   },
   {
-    name: 'Code generation',
-    role: 'Emits a quantum kernel for quantum verdicts, or infrastructure-as-code for classical ones, plus a resource estimate.',
-    note: 'Optional. Off by default because it roughly triples the response time.',
+    name: 'Generate code only when requested',
+    role: 'For quantum workloads the API compiles Q# and compares hardware profiles on one execution trace. For HPC or AI/ML it generates and validates a Bicep template.',
+    note: 'When confidence allows, the API adds a solution diagram and pricing. The final response includes the assessment and request trace.',
     colour: '#0f766e',
     bg: '#f0fdfa',
     border: '#99f6e4',
@@ -106,48 +100,44 @@ export default function Architecture() {
         <meta name="description" content="How the Quantum Advantage Evaluator is put together: retrieval, a deterministic router, utility-scale filters, and a language model that explains rather than decides." />
       </Head>
 
-      <div style={{ maxWidth: '1100px', margin: '0 auto', padding: '2rem', fontFamily: 'system-ui, -apple-system, sans-serif' }}>
+      <main style={{ maxWidth: '1100px', margin: '0 auto', padding: 'clamp(1rem, 4vw, 2rem)', fontFamily: 'system-ui, -apple-system, sans-serif' }}>
         <Link href="/" style={{ color: '#0070f3', textDecoration: 'none', fontSize: '0.9rem' }}>
           &larr; Back to Dashboard
         </Link>
 
         <h1 style={{ fontSize: '2.5rem', marginTop: '1rem', marginBottom: '0.5rem' }}>Architecture</h1>
         <p style={{ color: '#666', fontSize: '1.1rem', marginBottom: '2rem', maxWidth: '70ch' }}>
-          How the evaluator is put together, and which part is actually responsible for the answer.
-          The short version: retrieval gathers evidence, deterministic code decides, and the language
-          model explains. Those three jobs are kept separate on purpose.
+          Retrieval gathers evidence, deterministic code decides, and the language model explains.
         </p>
 
         <section style={{ padding: '1.25rem 1.5rem', background: '#eff6ff', border: '1px solid #bfdbfe', borderRadius: '10px', marginBottom: '2rem' }}>
-          <h2 style={{ marginTop: 0, fontSize: '1.15rem', color: '#1e3a8a' }}>The one design decision that matters</h2>
+          <h2 style={{ marginTop: 0, fontSize: '1.15rem', color: '#1e3a8a' }}>One request, two updates</h2>
           <p style={{ margin: 0, color: '#1e40af', fontSize: '0.95rem', lineHeight: 1.6 }}>
-            The verdict comes from deterministic code, not from the model. The model writes the prose
-            around it. If the model reaches a different conclusion it is recorded as dissent and shown,
-            but it does not change the answer. This is the difference between a tool you can audit and
-            a tool that sounds confident.
+            The website asks for the verdict first. The same response then delivers the full assessment,
+            including references and any requested code. The model cannot overrule the router.
+            Clients that do not request streaming receive only the complete result.
           </p>
         </section>
 
         <section style={{ marginBottom: '2.5rem' }}>
           <h2 style={{ fontSize: '1.4rem' }}>Request flow</h2>
           <p style={{ color: '#64748b', fontSize: '0.95rem', margin: '0.25rem 0 1rem' }}>
-            One evaluation, start to finish.
+            Follow one evaluation from the browser to the API and back. The last branch depends on the code generation option.
           </p>
-          <div style={{ background: '#0f172a', border: '1px solid #1e293b', borderRadius: '10px', padding: '1.25rem' }}>
-            <MermaidDiagram chart={REQUEST_FLOW} />
-          </div>
-        </section>
-
-        <section style={{ marginBottom: '2.5rem' }}>
-          <h2 style={{ fontSize: '1.4rem' }}>What each layer is for</h2>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: '1rem', marginTop: '1rem' }}>
-            {LAYERS.map((l) => (
-              <div key={l.name} style={{ padding: '1.1rem 1.25rem', background: l.bg, border: `1px solid ${l.border}`, borderRadius: '10px' }}>
-                <h3 style={{ margin: '0 0 0.5rem', fontSize: '1.05rem', color: l.colour }}>{l.name}</h3>
-                <p style={{ margin: '0 0 0.6rem', fontSize: '0.9rem', color: '#334155', lineHeight: 1.55 }}>{l.role}</p>
-                <p style={{ margin: 0, fontSize: '0.82rem', color: '#64748b', lineHeight: 1.5, fontStyle: 'italic' }}>{l.note}</p>
-              </div>
-            ))}
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 390px), 1fr))', gap: '1rem' }}>
+            <div role="img" aria-label="After retrieval, the router sends the verdict. The model explains it, and the API records dissent, estimates costs and checks citations. If code is requested, the API generates it and adds a solution diagram and pricing when confidence allows. Then it sends the full assessment."
+              style={{ background: '#0f172a', borderRadius: '10px', padding: '1rem', display: 'grid', alignItems: 'center', minWidth: 0 }}>
+              <MermaidDiagram chart={REQUEST_FLOW} />
+            </div>
+            <div style={{ display: 'grid', gap: '0.75rem' }}>
+              {LAYERS.map((l) => (
+                <div key={l.name} style={{ padding: '1rem 1.25rem', background: l.bg, border: `1px solid ${l.border}`, borderRadius: '10px' }}>
+                  <h3 style={{ margin: '0 0 0.4rem', fontSize: '1.05rem', color: l.colour }}>{l.name}</h3>
+                  <p style={{ margin: '0 0 0.4rem', fontSize: '0.9rem', color: '#334155', lineHeight: 1.5 }}>{l.role}</p>
+                  <p style={{ margin: 0, fontSize: '0.85rem', color: '#475569', lineHeight: 1.5 }}>{l.note}</p>
+                </div>
+              ))}
+            </div>
           </div>
         </section>
 
@@ -170,7 +160,7 @@ export default function Architecture() {
             {[
               { k: 'Front end', v: 'Static export, served from a CDN. No server-side rendering, no secrets in the bundle.' },
               { k: 'API', v: 'Single container, kept warm so the first request of the day is not the slow one.' },
-              { k: 'Typical evaluation', v: 'Tens of seconds. Retrieval and the model dominate; the router itself is instant.' },
+              { k: 'Response time', v: 'Retrieval happens before the verdict. Model generation and reference checks take place after it.' },
               { k: 'Monitoring', v: 'A scheduled probe runs a real evaluation and checks the verdict, then opens and closes an issue automatically.' },
             ].map((o) => (
               <div key={o.k} style={{ padding: '1rem 1.15rem', background: 'white', border: '1px solid #e2e8f0', borderRadius: '10px' }}>
@@ -198,7 +188,7 @@ export default function Architecture() {
             How costs are modelled
           </Link>
         </div>
-      </div>
+      </main>
     </>
   );
 }

@@ -3,12 +3,14 @@ import Head from 'next/head';
 import Link from 'next/link';
 import MermaidDiagram from '../components/MermaidDiagram';
 import { LAST_COST_KEY } from './costs';
-import { tagEvaluation } from '../lib/clarity';
+import { event, tag, tagEvaluation } from '../lib/clarity';
 import {
   EVALUATE_TIMEOUT_MS,
   EvaluatorRequestError,
   GENERATE_TIMEOUT_MS,
   requestEvaluation,
+  type EvaluationResponse,
+  type RoutingDecision,
 } from '../lib/evaluatorRequest';
 
 const getVoiceErrorMessage = (error: VoiceRecognitionError) => {
@@ -23,29 +25,12 @@ const getVoiceErrorMessage = (error: VoiceRecognitionError) => {
   }
 };
 
-interface TroyerFilters {
-  F1_proven_speedup?: boolean;
-  F2_io_survives?: boolean;
-  F3_qec_survives?: boolean;
-  F4_naturally_quantum?: boolean;
-  F5_crossover_feasible?: boolean;
-  F6_state_preparation?: boolean;
-  [key: string]: boolean | undefined;
-}
-
-interface EvaluationResult {
-  verdict: string;
-  confidence: number;
-  advantage_class: string;
-  recommended_algorithm: string;
-  recommended_platform?: string;
-  platform_reason?: string;
+interface EvaluationResult extends EvaluationResponse {
   workspace_guidance?: {
     platform?: string;
     setup_steps?: string[];
     recommended_resources?: string;
   };
-  troyer_filters: TroyerFilters;
   divincenzo_assessment?: {
     scalable_qubits?: string;
     initialization?: string;
@@ -54,12 +39,7 @@ interface EvaluationResult {
     measurement?: string;
     summary?: string;
   };
-  red_flags: string[];
-  hpc_alternative: string;
   ai_alternative?: string;
-  explanation: string;
-  similar_problems: string[];
-  references: string[];
   error_correction_codes?: string[];
   model_used?: string;
   tokens_used?: number;
@@ -198,6 +178,14 @@ const FILTER_LABELS: Record<string, string> = {
   F6_state_preparation: 'F6: Guiding State Preparable',
 };
 
+const READINESS_CRITERIA = [
+  ['scalable_qubits', 'Scalable qubits'],
+  ['initialization', 'Initialization'],
+  ['coherence', 'Coherence'],
+  ['universal_gates', 'Universal gates'],
+  ['measurement', 'Measurement'],
+] as const;
+
 export default function EvaluatePage() {
   const [problem, setProblem] = useState('');
   const [loading, setLoading] = useState(false);
@@ -205,8 +193,11 @@ export default function EvaluatePage() {
   const [isFinishing, setIsFinishing] = useState(false);
   const [voiceError, setVoiceError] = useState('');
   const [generateCode, setGenerateCode] = useState(false);
+  const [earlyVerdict, setEarlyVerdict] = useState<RoutingDecision | null>(null);
   const [result, setResult] = useState<EvaluationResult | null>(null);
   const [failure, setFailure] = useState<EvaluatorRequestError | null>(null);
+  const verdictPanel = useRef<HTMLDivElement>(null);
+  const decision = result ?? earlyVerdict;
   const voiceRecognition = useRef<VoiceRecognition | null>(null);
   const finishTimer = useRef<number | null>(null);
   const clearFinishTimer = useCallback(() => {
@@ -240,6 +231,15 @@ export default function EvaluatePage() {
     };
   }, [stopVoiceRecognition]);
 
+  // The example list can push the verdict below the fold. Don't scroll again
+  // when the rest of the same answer arrives.
+  useEffect(() => {
+    const panel = verdictPanel.current;
+    if (decision?.verdict && panel && panel.getBoundingClientRect().bottom > window.innerHeight) {
+      panel.scrollIntoView({ block: 'center' });
+    }
+  }, [decision?.verdict]);
+
   // Hand the cost figures to /costs, which owns their presentation.
   useEffect(() => {
     if (!result?.cost_analysis) return;
@@ -260,12 +260,18 @@ export default function EvaluatePage() {
 
   const handleEvaluate = async () => {
     // Only after a voice session has ended, so the final transcript is what gets evaluated.
-    if (!problem.trim() || voiceRecognition.current) return;
+    if (loading || !problem.trim() || voiceRecognition.current) return;
     setLoading(true);
+    setEarlyVerdict(null);
     setResult(null);
     setFailure(null);
     setVoiceError('');
 
+    let receivedVerdict = false;
+    const showVerdict = (decision: RoutingDecision) => {
+      receivedVerdict = true;
+      setEarlyVerdict(decision);
+    };
     try {
       // Live API backend on Azure Container Apps
       const apiBase = process.env.NEXT_PUBLIC_API_URL || 'https://qgc-eval-api.jollysea-98a0f8cb.eastus.azurecontainerapps.io';
@@ -273,9 +279,12 @@ export default function EvaluatePage() {
         `${apiBase}/api/evaluate`,
         { problem: problem.trim(), generate_code: generateCode },
         generateCode ? GENERATE_TIMEOUT_MS : EVALUATE_TIMEOUT_MS,
+        fetch,
+        typeof ReadableStream !== 'undefined' && typeof TextDecoder !== 'undefined' ? showVerdict : undefined,
       );
-      const evaluated = { ...(data as unknown as EvaluationResult), code_requested: generateCode };
+      const evaluated: EvaluationResult = { ...data, code_requested: generateCode };
       setResult(evaluated);
+      setEarlyVerdict(null);
       // Carries trace.operation_id into the session recording, so a replay can
       // be resolved to the backend trace behind it. See website/lib/clarity.ts.
       tagEvaluation(evaluated);
@@ -284,6 +293,11 @@ export default function EvaluatePage() {
         ? err
         : new EvaluatorRequestError('invalid_response', 'The evaluator result could not be displayed.');
       setFailure(failed);
+      if (receivedVerdict) {
+        tag('qgc_failure_kind', failed.kind);
+        event('qgc_evaluation_incomplete');
+        return;
+      }
       // Not an evaluation: a placeholder that says why there is none.
       const demo: EvaluationResult = {
         verdict: 'DEMO_MODE',
@@ -396,7 +410,9 @@ export default function EvaluatePage() {
     return { bg: '#f3f4f6', fg: '#374151', icon: '❓' };
   };
 
-  const vc = result ? verdictColor(result.verdict) : null;
+  const vc = decision ? verdictColor(decision.verdict) : null;
+  const readiness = result?.divincenzo_assessment;
+  const criteria = READINESS_CRITERIA.filter(([key]) => ['met', 'partial', 'not_yet'].includes(readiness?.[key] ?? ''));
 
   // How the generated Q# came out. quantum_work is false for a program that compiled but uses
   // too few qubits to run the algorithm - a classical placeholder - which is never shown as
@@ -426,7 +442,7 @@ export default function EvaluatePage() {
           Quantum Advantage Evaluator
         </h1>
         <p style={{ color: '#666', fontSize: '1.1rem', marginBottom: '0.75rem' }}>
-          Describe your computational problem. We&apos;ll evaluate whether it&apos;s better solved on a quantum computer, AI/ML, or Azure HPC  then guide you to the right Azure workspace. Backed by Troyer&apos;s utility-scale filters and DiVincenzo&apos;s hardware-readiness criteria.
+          Describe your problem to compare quantum computing, AI/ML and Azure HPC. The router recommends a platform first. The model then explains the decision and assesses hardware readiness.
         </p>
         <p style={{ color: '#64748b', fontSize: '0.9rem', marginBottom: '2rem' }}>
           See what it has already answered in the{' '}
@@ -438,12 +454,13 @@ export default function EvaluatePage() {
           <textarea
             value={problem}
             onChange={(e) => setProblem(e.target.value)}
-            readOnly={isListening}
+            aria-label="Problem description"
+            readOnly={isListening || loading}
             aria-busy={isListening}
             placeholder="Describe your quantum computing problem..."
             rows={4}
             style={{
-              width: '100%', padding: '1rem', fontSize: '1rem', borderRadius: '10px',
+              width: '100%', boxSizing: 'border-box', padding: '1rem', fontSize: '1rem', borderRadius: '10px',
               border: '2px solid #e5e7eb', fontFamily: 'inherit', resize: 'vertical',
               outline: 'none', transition: 'border-color 0.2s',
             }}
@@ -494,7 +511,7 @@ export default function EvaluatePage() {
               )}
             </button>
             <label style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', fontSize: '0.9rem', color: '#374151', cursor: 'pointer' }}>
-              <input type="checkbox" checked={generateCode} onChange={(e) => setGenerateCode(e.target.checked)} />
+              <input type="checkbox" checked={generateCode} disabled={loading} onChange={(e) => setGenerateCode(e.target.checked)} />
               Generate code (Q# for Quantum, Bicep for HPC/AI)
             </label>
           </div>
@@ -516,7 +533,7 @@ export default function EvaluatePage() {
               <button
                 key={i}
                 onClick={() => setProblem(ex)}
-                disabled={isListening}
+                disabled={isListening || loading}
                 style={{
                   padding: '0.4rem 0.8rem', fontSize: '0.8rem', background: '#f3f4f6',
                   border: '1px solid #e5e7eb', borderRadius: '6px', cursor: isListening ? 'not-allowed' : 'pointer',
@@ -529,52 +546,58 @@ export default function EvaluatePage() {
           </div>
         </div>
 
-        {/* Loading indicator: spinning quantum icon while the evaluator runs */}
-        {loading && (
-          <div style={{ marginTop: '2rem', padding: '2.5rem 2rem', textAlign: 'center', background: '#0f172a', borderRadius: '12px', border: '1px solid #1e293b' }}>
-            <div style={{ fontSize: '3.25rem', display: 'inline-block', lineHeight: 1, animation: 'qspin-rot 1.2s linear infinite' }}>⚛️</div>
-            <p style={{ color: '#e2e8f0', fontWeight: 600, fontSize: '1.05rem', margin: '1rem 0 0.35rem' }}>
-              Evaluating your problem...
+        <div ref={verdictPanel} role="status" aria-atomic="true">
+          {loading && !decision && (
+            <p style={{ padding: '1.25rem', background: '#0f172a', color: '#e2e8f0', borderRadius: '12px' }}>
+              Looking up relevant algorithms and evaluating your problem...
             </p>
-            <p style={{ color: '#94a3b8', fontSize: '0.9rem', margin: 0 }}>
-              {generateCode
-                ? 'Running the agent, generating code, and estimating resources. This can take a few minutes.'
-                : 'Running the quantum advantage analysis. This usually takes 30-90 seconds.'}
-            </p>
-          </div>
-        )}
-
-        {/* Results */}
+          )}
+          {decision && vc && (
+            <div style={{
+              padding: '1.5rem', borderRadius: '12px', background: vc.bg, color: vc.fg,
+              border: `2px solid ${vc.fg}22`, marginBottom: '1.5rem',
+            }}>
+              <h2 style={{ margin: '0 0 0.5rem', fontSize: '1.5rem' }}>
+                <span aria-hidden="true">{vc.icon}</span> {decision.verdict.replace(/_/g, ' ')}
+              </h2>
+              {decision.confidence > 0 && (
+                <div>
+                  Confidence: {(decision.confidence * 100).toFixed(0)}%
+                  {result && <> | Algorithm: {result.recommended_algorithm} | Class: {result.advantage_class}</>}
+                </div>
+              )}
+              {decision.recommended_platform && (
+                <div style={{ marginTop: '0.75rem', fontSize: '0.95rem', lineHeight: 1.5 }}>
+                  <strong>Recommended platform: {decision.recommended_platform.replace(/_/g, ' ')}.</strong>{' '}
+                  {decision.platform_reason}
+                </div>
+              )}
+              {decision.verdict === 'QUANTUM_ADVANTAGE' && (
+                <p style={{ margin: '0.5rem 0 0' }}>This is a routing recommendation, not a measured advantage on current hardware.</p>
+              )}
+              {earlyVerdict && loading && (
+                <p style={{ margin: '1rem 0 0', borderTop: `1px solid ${vc.fg}44`, paddingTop: '0.75rem' }}>
+                  <strong>Verdict ready.</strong> Preparing the explanation and checking references.
+                  {generateCode && ' Code generation was also requested.'}
+                </p>
+              )}
+            </div>
+          )}
+        </div>
         {failure && (
           <div role="alert" style={{
-            marginTop: '2rem', padding: '1rem 1.25rem', background: '#fef2f2',
+            marginBottom: '1.5rem', padding: '1rem 1.25rem', background: '#fef2f2',
             border: '2px solid #dc2626', borderRadius: '10px', color: '#7f1d1d', lineHeight: 1.5,
           }}>
-            <strong>The live evaluator did not return a result.</strong> {failure.message}{' '}
-            Nothing below is an evaluation of your problem.
+            {earlyVerdict ? (
+              <><strong>Only the routing decision is available.</strong> {failure.message} Try again for the full assessment.</>
+            ) : (
+              <><strong>The live evaluator did not return a result.</strong> {failure.message} Nothing below is an evaluation of your problem.</>
+            )}
           </div>
         )}
         {result && (
-          <div style={{ marginTop: '2rem' }}>
-            {/* Verdict banner */}
-            <div style={{
-              padding: '1.5rem', borderRadius: '12px', background: vc?.bg,
-              border: `2px solid ${vc?.fg}22`, marginBottom: '1.5rem',
-            }}>
-              <div style={{ fontSize: '2rem', marginBottom: '0.5rem' }}>{vc?.icon}</div>
-              <div style={{ fontSize: '1.5rem', fontWeight: 700, color: vc?.fg }}>{result.verdict.replace(/_/g, ' ')}</div>
-              {result.confidence > 0 && (
-                <div style={{ fontSize: '1rem', color: vc?.fg, marginTop: '0.25rem' }}>
-                  Confidence: {(result.confidence * 100).toFixed(0)}% | Algorithm: {result.recommended_algorithm} | Class: {result.advantage_class}
-                </div>
-              )}
-              {result.recommended_platform && (
-                <div style={{ marginTop: '0.75rem', padding: '0.5rem 1rem', background: `${vc?.fg}11`, borderRadius: '6px', fontSize: '0.95rem', color: vc?.fg }}>
-                  <strong>Recommended platform:</strong> {result.recommended_platform.replace(/_/g, ' ')}
-                  {result.platform_reason && <span>  {result.platform_reason}</span>}
-                </div>
-              )}
-            </div>
+          <div>
 
             {/* Troyer Filters */}
             {Object.keys(result.troyer_filters).length > 0 && (
@@ -591,6 +614,11 @@ export default function EvaluatePage() {
                       <span style={{ fontSize: '0.85rem', color: val ? '#166534' : '#991b1b' }}>
                         {FILTER_LABELS[key] || key}
                       </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
 
             {/* Workspace Guidance */}
             {result.workspace_guidance && result.workspace_guidance.platform && (
@@ -613,19 +641,21 @@ export default function EvaluatePage() {
             )}
 
             {/* DiVincenzo Assessment */}
-            {result.divincenzo_assessment && result.divincenzo_assessment.summary && (
+            {readiness && (readiness.summary || criteria.length > 0) && (
               <div style={{ marginBottom: '1.5rem', padding: '1.25rem', background: '#fefce8', borderRadius: '10px', border: '1px solid #fde68a' }}>
-                <h3 style={{ marginTop: 0, color: '#92400e' }}>🧱 DiVincenzo Hardware Readiness</h3>
-                <p style={{ margin: '0 0 0.75rem', color: '#78350f', fontSize: '0.95rem' }}>{result.divincenzo_assessment.summary}</p>
+                <h3 style={{ margin: '0 0 0.35rem', color: '#92400e' }}>DiVincenzo Hardware Readiness</h3>
+                <p style={{ margin: '0 0 0.75rem', color: '#854d0e', fontSize: '0.88rem' }}>
+                  Model assessment, not a hardware measurement. It does not change the verdict.
+                </p>
+                {readiness.summary && <p style={{ margin: '0 0 0.75rem', color: '#78350f', lineHeight: 1.5 }}>{readiness.summary}</p>}
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: '0.5rem' }}>
-                  {(['scalable_qubits', 'initialization', 'coherence', 'universal_gates', 'measurement'] as const).map((key) => {
-                    const val = result.divincenzo_assessment?.[key];
-                    if (!val) return null;
-                    const icon = val === 'met' ? '✅' : val === 'partial' ? '🟡' : '❌';
+                  {criteria.map(([key, label]) => {
+                    const val = readiness[key];
                     const bg = val === 'met' ? '#dcfce7' : val === 'partial' ? '#fef3c7' : '#fef2f2';
                     return (
-                      <div key={key} style={{ padding: '0.5rem', borderRadius: '6px', background: bg, fontSize: '0.82rem', textAlign: 'center' }}>
-                        {icon} {key.replace(/_/g, ' ')}
+                      <div key={key} style={{ padding: '0.65rem', borderRadius: '6px', background: bg, color: '#1e293b', fontSize: '0.88rem' }}>
+                        {label}
+                        <strong style={{ display: 'block', marginTop: '0.25rem' }}>{val === 'met' ? 'Met' : val === 'partial' ? 'Partial' : 'Not yet'}</strong>
                       </div>
                     );
                   })}
@@ -645,12 +675,6 @@ export default function EvaluatePage() {
                 ))}
               </div>
             )}
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
-
             {/* Red Flags */}
             {result.red_flags.length > 0 && (
               <div style={{ marginBottom: '1.5rem', padding: '1.25rem', background: '#fef2f2', borderRadius: '10px', border: '1px solid #fecaca' }}>
@@ -997,17 +1021,17 @@ export default function EvaluatePage() {
             <div style={{ background: 'white', padding: '1rem', borderRadius: '8px' }}>
               <div style={{ fontSize: '1.5rem', marginBottom: '0.5rem' }}>2️⃣</div>
               <strong>Filter</strong>
-              <p style={{ fontSize: '0.9rem', color: '#666', margin: '0.5rem 0 0' }}>Apply Troyer&apos;s 6 utility-scale checks (I/O, QEC, oracle costs, guiding state)</p>
+              <p style={{ fontSize: '0.9rem', color: '#666', margin: '0.5rem 0 0' }}>Apply Troyer&apos;s utility-scale filters to the match and the problem description.</p>
             </div>
             <div style={{ background: 'white', padding: '1rem', borderRadius: '8px' }}>
               <div style={{ fontSize: '1.5rem', marginBottom: '0.5rem' }}>3️⃣</div>
-              <strong>Compare</strong>
-              <p style={{ fontSize: '0.9rem', color: '#666', margin: '0.5rem 0 0' }}>Honest quantum vs Azure HPC comparison with current capabilities</p>
+              <strong>Decide</strong>
+              <p style={{ fontSize: '0.9rem', color: '#666', margin: '0.5rem 0 0' }}>The router sends its platform recommendation before the model answers.</p>
             </div>
             <div style={{ background: 'white', padding: '1rem', borderRadius: '8px' }}>
               <div style={{ fontSize: '1.5rem', marginBottom: '0.5rem' }}>4️⃣</div>
-              <strong>Assess</strong>
-              <p style={{ fontSize: '0.9rem', color: '#666', margin: '0.5rem 0 0' }}>The Azure AI Foundry model router selects the best model to generate a detailed, reference-backed evaluation</p>
+              <strong>Explain and check</strong>
+              <p style={{ fontSize: '0.9rem', color: '#666', margin: '0.5rem 0 0' }}>The model explains the verdict. The API records dissent, estimates costs and checks citations before optional code generation.</p>
             </div>
           </div>
         </section>
